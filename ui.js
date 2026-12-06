@@ -1,4 +1,4 @@
-// NEON DRIFT v6.4.0 — Save System, HUD, Fullscreen & Modal UI (ui.js)
+// NEON DRIFT v6.4.1 — Save System, HUD, Fullscreen & Modal UI (ui.js)
 (() => {
   const ND = window.ND = window.ND || {};
   ND.rebindKey = null;
@@ -543,7 +543,7 @@
     const shipToggles = Object.values(SHIPS).map(s => `<button type="button" class="abtn ${meta.unlocked.includes(s.id) ? 'eq' : 'pk'}" data-act="dbg-ship" data-id="${s.id}">${s.id}: ${meta.unlocked.includes(s.id) ? 'OWNED' : 'LOCKED'}</button>`).join('');
     showModal(`<div class="card-m border-pink-500/80">
       <div class="m-hdr flex justify-between items-center">
-        <span class="font-orb font-black text-pink-500 text-sm sm:text-base tracking-wider">DEVELOPER DEBUG CONSOLE (v6.4.0)</span>
+        <span class="font-orb font-black text-pink-500 text-sm sm:text-base tracking-wider">DEVELOPER DEBUG CONSOLE (v6.4.1)</span>
         <button type="button" class="abtn pk !w-auto px-3 py-1" data-act="close">✕ CLOSE</button>
       </div>
       <div class="m-bd">

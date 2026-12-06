@@ -1,4 +1,4 @@
-// NEON DRIFT v6.4.0 — Core Simulation, Physics, Combat & Render Engine (engine.js)
+// NEON DRIFT v6.4.1 — Core Simulation, Physics, Combat & Render Engine (engine.js)
 (() => {
   const ND = window.ND = window.ND || {};
   const meta = ND.meta;
@@ -35,7 +35,9 @@
   function resize() {
     const vv = window.visualViewport;
     vw = Math.round(vv ? vv.width : window.innerWidth) || window.innerWidth;
-    vh = Math.round(vv ? vv.height : window.innerHeight) || window.innerHeight;
+    const inFrame = window.self !== window.top;
+    const framePad = (inFrame && vw < 768) ? 28 : 0;
+    vh = Math.max(320, Math.round((vv ? vv.height : window.innerHeight) - framePad));
     document.documentElement.style.setProperty('--app-h', vh + 'px');
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = vw * dpr; canvas.height = vh * dpr;
@@ -935,7 +937,7 @@
       ctx.drawImage(SPR.ROCKS[0], vw * 0.70, vh * 0.22 + Math.sin(gTime * 1.3) * 5);
       ctx.drawImage(SPR.ROCKS[1], vw * 0.07, vh * 0.54 + Math.cos(gTime * 1.1) * 5);
       ctx.drawImage(SPR.SAT, vw * 0.72, vh * 0.47 + Math.sin(gTime * 1.7) * 4);
-      const cx = vw * 0.5, cy = vh * 0.40 + Math.sin(gTime * 2.6) * 7, sp = SPR[meta.selected] || SPR.VIPER;
+      const cx = vw * 0.5, cy = vh * 0.36 + Math.sin(gTime * 2.6) * 6, sp = SPR[meta.selected] || SPR.VIPER;
       ctx.fillStyle = '#ff007f'; ctx.fillRect(cx - 8, cy + sp.height * 0.9, 16, 16 + Math.sin(gTime * 28) * 6);
       ctx.fillStyle = '#ffbe0b'; ctx.fillRect(cx - 4, cy + sp.height * 0.9, 8, 10);
       ctx.drawImage(sp, cx - sp.width, cy - sp.height, sp.width * 2, sp.height * 2);

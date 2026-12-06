@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<title>NEON DRIFT v6.4.0</title>
+<title>NEON DRIFT v6.4.1</title>
 <script src="https://cdn.tailwindcss.com"></script>
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800;900&family=Press+Start+2P&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet">
 <style>
@@ -18,10 +18,10 @@
   .font-orb{font-family:'Orbitron',sans-serif}
   .font-pix{font-family:'Press Start 2P',monospace}
 
-  #title-screen{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:space-between;align-items:center;padding:max(18px,env(safe-area-inset-top)) 16px max(22px,calc(env(safe-area-inset-bottom) + 12px))}
-  .logo-stack{text-align:center;line-height:1.02;margin-top:4px;cursor:pointer;text-shadow:0 0 26px rgba(0,243,255,.68),0 4px 0 #06182c;transition:transform .12s ease}
-  .logo-n{font-family:'Orbitron',sans-serif;font-weight:900;font-size:clamp(2.65rem,11vw,4.6rem);letter-spacing:8px;color:#00f3ff;display:block}
-  .logo-d{font-family:'Orbitron',sans-serif;font-weight:900;font-size:clamp(2.35rem,10vw,4.1rem);letter-spacing:10px;color:#fff;display:block}
+  #title-screen{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:space-between;align-items:center;padding:max(12px,env(safe-area-inset-top)) 14px max(34px,calc(env(safe-area-inset-bottom) + 28px))}
+  .logo-stack{text-align:center;line-height:1.02;margin-top:0;cursor:pointer;text-shadow:0 0 26px rgba(0,243,255,.68),0 4px 0 #06182c;transition:transform .12s ease}
+  .logo-n{font-family:'Orbitron',sans-serif;font-weight:900;font-size:clamp(2.2rem,9.5vw,4.1rem);letter-spacing:8px;color:#00f3ff;display:block}
+  .logo-d{font-family:'Orbitron',sans-serif;font-weight:900;font-size:clamp(2.0rem,8.8vw,3.7rem);letter-spacing:10px;color:#fff;display:block}
 
   @keyframes logoFlashPop{
     0%{transform:scale(1);filter:brightness(1) drop-shadow(0 0 0 rgba(255,255,255,0))}
@@ -51,18 +51,18 @@
   }
   .wb-jiggle{animation:wbJiggle .42s cubic-bezier(.22,1,.36,1);transform-origin:center center}
 
-  .mbtn{width:100%;padding:12px 16px;border-radius:12px;border:1.5px solid #00f3ff;background:linear-gradient(165deg,rgba(12,28,56,.92),rgba(5,12,26,.96));color:#00f3ff;font-family:'Orbitron',sans-serif;font-weight:800;font-size:1rem;letter-spacing:2.6px;cursor:pointer;box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 0 20px rgba(0,243,255,.26),0 6px 16px rgba(0,0,0,.55);transition:transform .1s,box-shadow .15s,filter .15s}
+  .mbtn{width:100%;padding:10px 14px;border-radius:12px;border:1.5px solid #00f3ff;background:linear-gradient(165deg,rgba(12,28,56,.92),rgba(5,12,26,.96));color:#00f3ff;font-family:'Orbitron',sans-serif;font-weight:800;font-size:1rem;letter-spacing:2.6px;cursor:pointer;box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 0 20px rgba(0,243,255,.26),0 6px 16px rgba(0,0,0,.55);transition:transform .1s,box-shadow .15s,filter .15s}
   .mbtn:hover{filter:brightness(1.1)}
   .mbtn:active{transform:scale(.97)}
   .mbtn.hgr{border-color:#ffbe0b;color:#ffbe0b;background:linear-gradient(165deg,rgba(40,28,10,.9),rgba(14,10,6,.96));box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 0 18px rgba(255,190,11,.24),0 6px 16px rgba(0,0,0,.55)}
 
-  .sqbtn{width:52px;height:48px;border-radius:12px;border:1.5px solid #c77dff;background:linear-gradient(165deg,rgba(28,16,52,.92),rgba(11,8,24,.96));color:#ffbe0b;font-size:1.22rem;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 0 14px rgba(199,125,255,.2),0 4px 12px rgba(0,0,0,.5);transition:transform .1s,filter .15s}
+  .sqbtn{width:52px;height:44px;border-radius:12px;border:1.5px solid #c77dff;background:linear-gradient(165deg,rgba(28,16,52,.92),rgba(11,8,24,.96));color:#ffbe0b;font-size:1.22rem;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 0 14px rgba(199,125,255,.2),0 4px 12px rgba(0,0,0,.5);transition:transform .1s,filter .15s}
   .sqbtn:hover{filter:brightness(1.12)}
   .sqbtn:active{transform:scale(.95)}
   #btn-fs-title{border-color:#00f59b;color:#00f59b;background:linear-gradient(165deg,rgba(8,36,30,.92),rgba(5,16,16,.96));box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 0 14px rgba(0,245,155,.2)}
   #btn-dev-title{border-color:#ff007f;color:#ff007f;background:linear-gradient(165deg,rgba(44,10,30,.92),rgba(18,6,14,.96));font-family:'Orbitron',sans-serif;font-size:.7rem;font-weight:800;letter-spacing:.5px;box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 0 14px rgba(255,0,127,.24)}
 
-  .setbtn{flex:1;height:48px;border-radius:12px;border:1.5px solid rgba(148,163,184,.75);background:linear-gradient(165deg,rgba(18,28,50,.92),rgba(8,13,26,.96));color:#e2e8f0;font-family:'Orbitron',sans-serif;font-weight:800;font-size:.86rem;letter-spacing:1.8px;cursor:pointer;box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 4px 14px rgba(0,0,0,.5);transition:transform .1s,filter .15s}
+  .setbtn{flex:1;height:44px;border-radius:12px;border:1.5px solid rgba(148,163,184,.75);background:linear-gradient(165deg,rgba(18,28,50,.92),rgba(8,13,26,.96));color:#e2e8f0;font-family:'Orbitron',sans-serif;font-weight:800;font-size:.86rem;letter-spacing:1.8px;cursor:pointer;box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 4px 14px rgba(0,0,0,.5);transition:transform .1s,filter .15s}
   .setbtn:hover{filter:brightness(1.1)}
   .setbtn:active{transform:scale(.97)}
 
@@ -109,7 +109,7 @@
   #toast{position:fixed;top:max(14px,env(safe-area-inset-top));left:50%;transform:translate(-50%,-180%);background:linear-gradient(165deg,rgba(15,24,48,.96),rgba(7,11,24,.99));border:1px solid #ffbe0b;border-radius:12px;padding:8px 15px;z-index:80;transition:transform .3s cubic-bezier(.22,1,.36,1);font-family:'Orbitron',sans-serif;font-size:.72rem;font-weight:700;color:#ffbe0b;box-shadow:inset 0 1px 0 rgba(255,255,255,.15),0 0 22px rgba(255,190,11,.42)}
   #toast.show{transform:translate(-50%,0)}
 
-  #touch{position:fixed;bottom:max(16px,env(safe-area-inset-bottom));left:0;right:0;padding:0 max(16px,env(safe-area-inset-left));display:none;justify-content:space-between;align-items:flex-end;z-index:14;pointer-events:none}
+  #touch{position:fixed;bottom:max(24px,calc(env(safe-area-inset-bottom) + 14px));left:0;right:0;padding:0 max(16px,env(safe-area-inset-left));display:none;justify-content:space-between;align-items:flex-end;z-index:14;pointer-events:none}
   @media (pointer:coarse),(max-width:860px){#touch.on{display:flex}}
   #st-move{transform-origin:bottom left}
   #touch-right{transform-origin:bottom right}
@@ -136,7 +136,7 @@
     </div>
     <div class="flex flex-col items-center w-full">
       <div id="title-ship-label" class="font-orb text-[11px] tracking-[2.2px] text-sky-300 bg-slate-950/85 border border-cyan-400/40 px-3.5 py-1 rounded-full mb-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,.12),0_0_14px_rgba(0,243,255,.18)]">VIPER INTERCEPTOR</div>
-      <div class="w-[min(320px,88vw)] flex flex-col gap-2.5 mb-3">
+      <div class="w-[min(320px,88vw)] flex flex-col gap-2.5 mb-1">
         <button type="button" class="mbtn" id="btn-launch">LAUNCH</button>
         <button type="button" class="mbtn hgr" id="btn-hangar">HANGAR</button>
         <div class="flex gap-2 w-full">
@@ -147,7 +147,7 @@
         </div>
       </div>
     </div>
-    <div class="ver" id="ver-trigger">v6.4.0</div>
+    <div class="ver" id="ver-trigger">v6.4.1</div>
   </div>
 
   <div id="hud" class="hidden fixed top-0 left-0 right-0 px-3.5 pt-[max(8px,env(safe-area-inset-top))] pb-1.5 flex justify-between items-start z-12">
@@ -208,10 +208,10 @@
   <div id="modal-root" class="hidden"></div>
 </div>
 
-<script src="sprites.js?v=6.4.0"></script>
-<script src="ships.js?v=6.4.0"></script>
-<script src="sfx.js?v=6.4.0"></script>
-<script src="ui.js?v=6.4.0"></script>
-<script src="engine.js?v=6.4.0"></script>
+<script src="sprites.js?v=6.4.1"></script>
+<script src="ships.js?v=6.4.1"></script>
+<script src="sfx.js?v=6.4.1"></script>
+<script src="ui.js?v=6.4.1"></script>
+<script src="engine.js?v=6.4.1"></script>
 </body>
 </html>
