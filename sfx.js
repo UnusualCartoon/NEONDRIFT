@@ -1,13 +1,310 @@
-// NEON DRIFT v6.4.0 — Web Audio Synthesizer & Shatter/Explosion FX (sfx.js)
+// NEON DRIFT v6.5.0 — Web Audio Synthesizer, Music Manager & Shatter/Explosion FX (sfx.js)
 (() => {
   const ND = window.ND = window.ND || {};
   ND.parts = ND.parts || [];
   ND.chunks = ND.chunks || [];
 
+  const TRACK_FILES = {
+    MENU: '(Soft Loop For Dialogues, Pause or Other Things) 9.mp3',
+    RESCUE: 'Shooter Synthwave 3.mp3',
+    RAID: 'Shooter Synthwave 5.mp3',
+    BOSS_ALT: 'Shooter Synthwave 1.mp3',
+    BOSS_MAIN: 'screen-20261206-104719-1796582646379.mp3'
+  };
+
+  const PATROL_TRACKS = [
+    'Shooter Synthwave 2.mp3',
+    'Shooter Synthwave 4.mp3',
+    'Shooter Synthwave 6.mp3',
+    'Shooter Synthwave 7.mp3',
+    'Shooter Synthwave 8.mp3'
+  ];
+
+  const MAIN_BOSSES = new Set(['OBSIDIAN', 'LEVIATHAN', 'BASTION', 'WARDEN', 'OVERLORD']);
+  const VALID_CATS = new Set(['MENU', 'PATROL', 'RESCUE', 'RAID', 'BOSS_ALT', 'BOSS_MAIN']);
+
+  class MusicManager {
+    constructor() {
+      this.mVol = 0.70;
+      this.ducked = false;
+      this.unlocked = false;
+      this.cat = null;
+      this.current = null;
+      this.cache = {};
+      this.fadingOut = [];
+      this.patrolDeck = [];
+      this.lastPatrol = null;
+      this._fadeTimer = null;
+    }
+
+    _targetVol() {
+      return Math.max(0, Math.min(1, this.mVol * (this.ducked ? 0.45 : 1)));
+    }
+
+    _setAudioVol(a, v) {
+      if (!a) return;
+      const clamped = Math.max(0, Math.min(1, v));
+      try {
+        a.muted = clamped <= 0.002;
+        a.volume = clamped;
+      } catch (e) {}
+    }
+
+    _getAudioVol(a) {
+      try {
+        return typeof a.volume === 'number' ? a.volume : this._targetVol();
+      } catch (e) {
+        return this._targetVol();
+      }
+    }
+
+    _safePlay(a) {
+      if (!a || a._failed || this.mVol <= 0.002) return;
+      try {
+        a.muted = false;
+        const p = a.play();
+        if (p && typeof p.catch === 'function') p.catch(() => {});
+      } catch (e) {}
+    }
+
+    _getAudio(filename, loop) {
+      if (this.cache[filename]) {
+        this.cache[filename].loop = !!loop;
+        return this.cache[filename];
+      }
+      let a = null;
+      try {
+        a = new Audio();
+        a.preload = 'auto';
+        a.loop = !!loop;
+        a._file = filename;
+        a._triedRoot = false;
+        a._failed = false;
+
+        a.addEventListener('error', () => {
+          if (!a._triedRoot) {
+            a._triedRoot = true;
+            try {
+              a.src = encodeURI(filename);
+              a.load();
+            } catch (e) {}
+            if (this.current === a && this.unlocked && this.mVol > 0.002) {
+              this._safePlay(a);
+            }
+          } else {
+            a._failed = true;
+          }
+        });
+
+        if (!loop) {
+          a.addEventListener('ended', () => {
+            if (this.cat === 'PATROL' && this.current === a) {
+              this._advancePatrol();
+            }
+          });
+        }
+
+        a.src = 'music/' + encodeURI(filename);
+        this.cache[filename] = a;
+      } catch (e) {}
+      return a;
+    }
+
+    _nextPatrolFile() {
+      if (this.patrolDeck.length === 0) {
+        const deck = PATROL_TRACKS.slice();
+        for (let i = deck.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          const tmp = deck[i];
+          deck[i] = deck[j];
+          deck[j] = tmp;
+        }
+        if (this.lastPatrol && deck.length > 1 && deck[0] === this.lastPatrol) {
+          const swapIdx = 1 + Math.floor(Math.random() * (deck.length - 1));
+          const tmp = deck[0];
+          deck[0] = deck[swapIdx];
+          deck[swapIdx] = tmp;
+        }
+        this.patrolDeck = deck;
+      }
+      const next = this.patrolDeck.shift();
+      this.lastPatrol = next;
+      return next;
+    }
+
+    _advancePatrol() {
+      const nextFile = this._nextPatrolFile();
+      const nextAudio = this._getAudio(nextFile, false);
+      this._transitionTo(nextAudio, true);
+    }
+
+    _transitionTo(nextAudio, resetTime) {
+      if (!nextAudio) return;
+      const prev = this.current;
+      const fadeIdx = this.fadingOut.indexOf(nextAudio);
+      if (fadeIdx !== -1) this.fadingOut.splice(fadeIdx, 1);
+
+      if (prev && prev !== nextAudio) {
+        if (this.fadingOut.indexOf(prev) === -1) this.fadingOut.push(prev);
+      }
+
+      this.current = nextAudio;
+      if (resetTime && prev !== nextAudio) {
+        try { nextAudio.currentTime = 0; } catch (e) {}
+      }
+
+      const tgt = this._targetVol();
+      if (prev && prev !== nextAudio) {
+        this._setAudioVol(nextAudio, Math.min(tgt, 0.04));
+      } else {
+        this._setAudioVol(nextAudio, tgt);
+      }
+
+      if (this.mVol > 0.002) {
+        this._safePlay(nextAudio);
+      }
+      this._ensureTicker();
+    }
+
+    _playCategory(cat) {
+      this.cat = cat;
+      if (cat === 'PATROL') {
+        const file = this._nextPatrolFile();
+        const a = this._getAudio(file, false);
+        this._transitionTo(a, true);
+      } else {
+        const file = TRACK_FILES[cat] || TRACK_FILES.MENU;
+        const a = this._getAudio(file, true);
+        this._transitionTo(a, cat !== 'MENU');
+      }
+    }
+
+    _ensureTicker() {
+      if (this._fadeTimer) return;
+      this._fadeTimer = setInterval(() => {
+        let activeWork = false;
+        const tgt = this._targetVol();
+
+        if (this.current) {
+          if (tgt <= 0.002) {
+            this._setAudioVol(this.current, 0);
+          } else {
+            const curV = this._getAudioVol(this.current);
+            const diff = tgt - curV;
+            if (Math.abs(diff) > 0.015) {
+              const step = diff > 0 ? Math.min(diff, 0.055) : Math.max(diff, -0.065);
+              this._setAudioVol(this.current, curV + step);
+              activeWork = true;
+            } else {
+              this._setAudioVol(this.current, tgt);
+            }
+          }
+        }
+
+        for (let i = this.fadingOut.length - 1; i >= 0; i--) {
+          const fa = this.fadingOut[i];
+          if (!fa || fa === this.current) {
+            this.fadingOut.splice(i, 1);
+            continue;
+          }
+          const fv = this._getAudioVol(fa);
+          if (fv > 0.03) {
+            this._setAudioVol(fa, fv - 0.075);
+            activeWork = true;
+          } else {
+            this._setAudioVol(fa, 0);
+            try { fa.pause(); } catch (e) {}
+            this.fadingOut.splice(i, 1);
+          }
+        }
+
+        if (!activeWork && this.fadingOut.length === 0) {
+          clearInterval(this._fadeTimer);
+          this._fadeTimer = null;
+        }
+      }, 40);
+    }
+
+    unlock() {
+      this.unlocked = true;
+      try {
+        if (!this.cat) {
+          const st = ND.state || 'TITLE';
+          this.sync(st, ND.mode || 'PATROL', ND.bosses || null);
+        } else if (this.current && this.current.paused && !this.current._failed && this.mVol > 0.002) {
+          this._safePlay(this.current);
+          this._ensureTicker();
+        }
+      } catch (e) {}
+    }
+
+    setVol(v) {
+      let num = Number(v);
+      if (Number.isNaN(num)) num = 0.70;
+      if (num > 1.001) num = num / 100;
+      this.mVol = Math.max(0, Math.min(1, num));
+      if (this.current) {
+        if (this.mVol > 0.002 && this.unlocked && this.current.paused && !this.current._failed) {
+          this._safePlay(this.current);
+        } else if (this.mVol <= 0.002) {
+          this._setAudioVol(this.current, 0);
+        }
+        this._ensureTicker();
+      }
+    }
+
+    duck(isDucked) {
+      const next = !!isDucked;
+      if (this.ducked === next) return;
+      this.ducked = next;
+      this._ensureTicker();
+    }
+
+    sync(state, mode, bosses) {
+      let target = 'PATROL';
+      if (state === 'TITLE') {
+        target = 'MENU';
+      } else if (bosses && Array.isArray(bosses) && bosses.some(b => b && (b.hp > 0 || b.dying > 0))) {
+        const hasMain = bosses.some(b => b && (b.hp > 0 || b.dying > 0) && MAIN_BOSSES.has(b.kind));
+        target = hasMain ? 'BOSS_MAIN' : 'BOSS_ALT';
+      } else if (mode === 'RESCUE') {
+        target = 'RESCUE';
+      } else if (mode === 'RAID') {
+        target = 'RAID';
+      }
+      if (target !== this.cat) {
+        this._playCategory(target);
+      }
+    }
+
+    setContext(catOrState, mode, bosses) {
+      if (VALID_CATS.has(catOrState) && arguments.length === 1) {
+        if (catOrState !== this.cat) this._playCategory(catOrState);
+      } else {
+        this.sync(catOrState, mode, bosses);
+      }
+    }
+  }
+
+  const music = new MusicManager();
+  window.music = music;
+  ND.music = music;
+
   class Sound {
     constructor() {
       this.ctx = null;
       this.vol = 0.85;
+      this.lastCue = {};
+    }
+    canCue(k, ms = 140) {
+      try {
+        const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+        if (now - (this.lastCue[k] || 0) < ms) return false;
+        this.lastCue[k] = now;
+        return true;
+      } catch (e) {
+        return true;
+      }
     }
     init() {
       try {
@@ -16,6 +313,7 @@
           if (AC) this.ctx = new AC();
         }
         if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+        if (ND.music) ND.music.unlock();
       } catch (e) {}
     }
     tone(f1, f2, dur, type = 'square', gainVal = 0.08, delay = 0) {
@@ -85,11 +383,60 @@
         }
       } catch (e) {}
     }
+    sniperLock() {
+      if (!this.canCue('sniperLock', 140)) return;
+      this.tone(1180, 1580, 0.055, 'sine', 0.055, 0);
+      this.tone(1520, 1980, 0.065, 'triangle', 0.05, 0.065);
+    }
+    beamCharge() {
+      if (!this.canCue('beamCharge', 180)) return;
+      this.tone(160, 580, 0.35, 'sawtooth', 0.06, 0);
+      this.tone(320, 960, 0.35, 'sine', 0.065, 0);
+    }
+    bossWarn() {
+      if (!this.canCue('bossWarn', 180)) return;
+      this.tone(880, 620, 0.11, 'sawtooth', 0.105, 0);
+      this.tone(440, 310, 0.11, 'triangle', 0.08, 0);
+      this.tone(1040, 680, 0.13, 'sawtooth', 0.115, 0.125);
+    }
+    genDown() {
+      if (!this.canCue('genDown', 140)) return;
+      this.tone(540, 38, 0.46, 'sawtooth', 0.16, 0);
+      this.tone(1320, 290, 0.16, 'triangle', 0.11, 0.02);
+      this.tone(960, 180, 0.14, 'square', 0.075, 0.11);
+    }
+    miniPop() {
+      if (!this.canCue('miniPop', 130)) return;
+      this.tone(185, 42, 0.12, 'triangle', 0.06, 0);
+      this.tone(290, 70, 0.08, 'sine', 0.04, 0.01);
+    }
   }
 
   const sfx = new Sound();
   window.sfx = sfx;
   ND.sfx = sfx;
+
+  try {
+    const unlockOnGesture = () => { sfx.init(); };
+    ['pointerdown', 'touchstart', 'keydown'].forEach(ev => {
+      window.addEventListener(ev, unlockOnGesture, { passive: true, once: true });
+    });
+  } catch (e) {}
+
+  function spawnLaserStar(x, y, col) {
+    if (ND.parts.length < 260) {
+      ND.parts.push({
+        kind: 'STAR',
+        x,
+        y,
+        col: col || '#00f3ff',
+        r: 8.5,
+        life: 0.18,
+        max: 0.18,
+        ang: Math.random() * 1.57
+      });
+    }
+  }
 
   function spawnShieldShatter(x, y, rad, baseAng, fullCircle) {
     sfx.shatter();
@@ -147,8 +494,10 @@
     }
   }
 
+  ND.spawnLaserStar = spawnLaserStar;
   ND.spawnShieldShatter = spawnShieldShatter;
   ND.spawnHullBreakup = spawnHullBreakup;
+  window.spawnLaserStar = spawnLaserStar;
   window.spawnShieldShatter = spawnShieldShatter;
   window.spawnHullBreakup = spawnHullBreakup;
 })();

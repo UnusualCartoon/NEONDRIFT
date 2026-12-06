@@ -1,4 +1,4 @@
-// NEON DRIFT v6.4.0 — Ships, Armories, Bosses & Medals Data (ships.js)
+// NEON DRIFT v6.5.0 — Ships, Armories, Bosses & Medals Data (ships.js)
 window.ND = window.ND || {};
 
 const RELICS = {
@@ -14,6 +14,7 @@ const ARMORY_DEFS = {
       { k: 'dmg',     n: 'WEAPON DAMAGE',           d: 'Increases pulse laser damage (+20% per level).', p: [65, 115, 185, 285, 420] },
       { k: 'rate',    n: 'FIRE RATE',               d: 'Increases pulse laser fire rate (+13% per level).', p: [60, 105, 170, 265, 390] },
       { k: 'split',   n: 'SPLIT BARRELS',           d: 'Adds extra laser streams (1 → 2 → 3 → 4 → 5 → 6).', p: [110, 190, 290, 410, 550] },
+      { k: 'spd',     n: 'ION THRUSTERS',           d: 'Increases starfighter speed & drift handling (+11% per level).', p: [60, 110, 175, 260] },
       { k: 'plating', n: 'REINFORCED HULL PLATING', d: 'Grants +1 Max Hull Pip and repairs +2 Hull HP on purchase.', p: [95, 165, 260, 390] }
     ],
     mods: [
@@ -27,6 +28,7 @@ const ARMORY_DEFS = {
       { k: 'dmg',     n: 'PROJECTILE DAMAGE',       d: 'Increases heavy plasma slug damage (+22% per level).', p: [70, 125, 195, 295, 435] },
       { k: 'size',    n: 'PROJECTILE SIZE',         d: 'Increases slug visual size & hit radius (+22% per level).', p: [75, 135, 215, 320] },
       { k: 'rate',    n: 'CANNON CYCLING',          d: 'Modest +6% fire rate per level so it stays heavy & deliberate.', p: [65, 115, 180, 270] },
+      { k: 'spd',     n: 'ION THRUSTERS',           d: 'Increases starfighter speed & drift handling (+11% per level).', p: [60, 110, 175, 260] },
       { k: 'plating', n: 'REINFORCED HULL PLATING', d: 'Grants +1 Max Hull Pip and repairs +2 Hull HP on purchase.', p: [95, 165, 260, 390] }
     ],
     mods: [
@@ -40,6 +42,7 @@ const ARMORY_DEFS = {
       { k: 'dmg',     n: 'BEAM VOLTAGE',            d: 'Increases continuous electric beam DPS (+22% per level).', p: [65, 115, 185, 285, 420] },
       { k: 'targets', n: 'MULTI-TARGET ARC',        d: 'Upgrades simultaneous enemies hit at once (2 → 3 → 4 → 5).', p: [145, 260, 410] },
       { k: 'reach',   n: 'BEAM WIDTH & REACH',      d: 'Widens the electric beam & extends lock range (+12%/lv).', p: [80, 140, 225, 340] },
+      { k: 'spd',     n: 'ION THRUSTERS',           d: 'Increases starfighter speed & drift handling (+11% per level).', p: [60, 110, 175, 260] },
       { k: 'plating', n: 'REINFORCED HULL PLATING', d: 'Grants +1 Max Hull Pip and repairs +2 Hull HP on purchase.', p: [95, 165, 260, 390] }
     ],
     mods: [
@@ -53,6 +56,7 @@ const ARMORY_DEFS = {
       { k: 'dmg',     n: 'WARHEAD YIELD',           d: 'Increases direct & explosion damage (+22% per level).', p: [70, 120, 195, 295, 430] },
       { k: 'barrels', n: 'MULTI-BARREL LAUNCHER',   d: 'Upgrades launcher barrels from 1 → 2 → 3 max.', p: [185, 350] },
       { k: 'blast',   n: 'BLAST RADIUS & RELOAD',   d: '+14% explosion radius & +8% faster reload per level.', p: [75, 135, 215, 325] },
+      { k: 'spd',     n: 'ION THRUSTERS',           d: 'Increases starfighter speed & drift handling (+11% per level).', p: [60, 110, 175, 260] },
       { k: 'plating', n: 'REINFORCED HULL PLATING', d: 'Grants +1 Max Hull Pip and repairs +2 Hull HP on purchase.', p: [95, 165, 260, 390] }
     ],
     mods: [
@@ -66,6 +70,7 @@ const ARMORY_DEFS = {
       { k: 'dmg',     n: 'SAWTOOTH DAMAGE',         d: 'Increases melee lunge & saw damage (+24% per level).', p: [70, 120, 195, 295, 430] },
       { k: 'lunge',   n: 'LUNGE THRUSTERS',         d: '+18% lunge distance & dash velocity per level.', p: [75, 135, 215, 325] },
       { k: 'shield',  n: 'DEFLECTOR SHIELD SIZE',   d: '+20% frontal bullet-deflecting saw arc & hit radius/lv.', p: [80, 145, 230, 345] },
+      { k: 'spd',     n: 'ION THRUSTERS',           d: 'Increases starfighter speed & drift handling (+11% per level).', p: [60, 110, 175, 260] },
       { k: 'plating', n: 'REINFORCED HULL PLATING', d: 'Grants +1 Max Hull Pip and repairs +2 Hull HP on purchase.', p: [95, 165, 260, 390] }
     ],
     mods: [
@@ -79,7 +84,6 @@ const ARMORY_DEFS = {
 const HANGAR_TREES = [
   { k: 'hull', n: 'CHASSIS HULL PLATING',   d: '+1 Starting Max Hull Pip per rank.', max: 3 },
   { k: 'dmg',  n: 'PRIMARY OUTPUT CORE',    d: '+18% Base Weapon & Ability Damage per rank.', max: 3 },
-  { k: 'spd',  n: 'ION THRUSTER DRIVE',     d: '+8% Starfighter Speed & Handling per rank.', max: 3 },
   { k: 'cd',   n: 'TACTICAL COOLDOWNS',     d: '-9% Light & Heavy Ability Cooldown per rank.', max: 3 },
   { k: 'mag',  n: 'TRACTOR SALVAGE MAGNET', d: '+25% Pickup Magnet Radius & +8% Credits per rank.', max: 3 }
 ];
@@ -108,9 +112,9 @@ const SHIPS = {
     id: 'TEMPEST', name: 'TEMPEST ARC-STRIKER', tag: 'TESLA PROTOTYPE', col: '#c77dff', hp: 4, spd: 1.15, dmg: 1.15, cost: 220, req: { arc: 1 },
     wpn: 'Continuous Multi-Target Electric Beam', desc: 'Projects crackling electric lightning beams in your aim cone, zapping multiple foes at once.',
     lights: [
-      { id: 'e_drones', name: 'Coil Turrets', cd: 13.0, cost: 0, desc: 'Spawns 2 orbiting electric drones for 6s (cooldown starts after duration).' },
+      { id: 'e_drones', name: 'Coil Turrets', cd: 13.0, cost: 0, desc: 'Spawns 2 orbiting coil drones for 6s that rapidly zap nearby targets (CD starts after).' },
       { id: 'e_shield', name: 'Capacitor Shield', cd: 14.5, cost: 120, desc: 'Grants +2 shield charges (up to 3) and releases a static pulse.' },
-      { id: 'e_zap',    name: 'Area Electrocute', cd: 10.0, cost: 140, desc: 'Instant 210px AoE electrocution burst & stun around your hull.' }
+      { id: 'e_zap',    name: 'Area Electrocute', cd: 10.0, cost: 140, desc: 'Pulses a 225px target ring; all hostiles inside are electrocuted & stunned.' }
     ],
     heavy: { name: 'Overload Storm', cd: 30, cost: 220, req: { arc: 2 }, desc: 'Calls down 10 massive chain-lightning strikes across enemies over 2.5s.' }
   },
@@ -137,6 +141,7 @@ const SHIPS = {
 };
 
 const BOSS_DEFS = [
+  { kind: 'VALKYRIE',   name: 'VALKYRIE INTERCEPTOR', col: '#38bdf8', relic: 'plasma', hp: 410 },
   { kind: 'GOLIATH',    name: 'VANGUARD GOLIATH',     col: '#ff5400', relic: 'plasma', hp: 525 },
   { kind: 'SOVEREIGN',  name: 'STORM SOVEREIGN',      col: '#00f3ff', relic: 'arc',    hp: 650 },
   { kind: 'OBSIDIAN',   name: 'OBSIDIAN DREADNOUGHT', col: '#ffbe0b', relic: 'siege',  hp: 780 },
@@ -155,7 +160,7 @@ const MEDALS = [
   { id: 'm_max',   n: 'MASTER ENGINEER',      d: 'Max out Hangar upgrades & Heavy Ability on any ship.', s: 300 },
   { id: 'm_arm',   n: 'OVERCLOCKED',          d: 'Max out all Armory Core Upgrades & Ship Mods in a run.', s: 220 },
   { id: 'm_500k',  n: 'SECTOR ACE',           d: 'Reach 500,000 points in a single run.', s: 160 },
-  { id: 'm_boss6', n: 'TITAN SLAYER',         d: 'Defeat all 6 unique Patrol Dreadnoughts.', s: 320 },
+  { id: 'm_boss6', n: 'TITAN SLAYER',         d: 'Defeat all 7 unique Patrol Dreadnoughts.', s: 320 },
   { id: 'm_resc',  n: 'OPERATION JAILBREAK',  d: 'Complete the Rescue Gauntlet to free a captured ship.', s: 280, secret: true },
   { id: 'm_raid',  n: 'CITADEL BREAKER',      d: 'Conquer the offensive Base Raid Assault mission.', s: 350, secret: true },
   { id: 'm_logo',  n: 'NEON OVERDRIVE',       d: 'Overload the NEON DRIFT holo-sign on the Title Screen.', s: 50, secret: true },

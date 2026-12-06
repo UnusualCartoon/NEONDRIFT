@@ -1,4 +1,4 @@
-// NEON DRIFT v6.4.3 — Save System, HUD, Fullscreen & Modal UI (ui.js)
+// NEON DRIFT v6.5.0 — Save System, ND7 Save Codes, Music Controls, HUD & Modal UI (ui.js)
 (() => {
   const ND = window.ND = window.ND || {};
   ND.rebindKey = null;
@@ -21,8 +21,28 @@
   window.addEventListener('orientationchange', syncViewportLock);
   if (window.visualViewport) window.visualViewport.addEventListener('resize', syncViewportLock);
 
-  // 1. Persistent Save State & Cross-Version FNV-1a Save Codes
+  function syncMusicVol() {
+    if (ND.music && typeof ND.music.setVol === 'function') {
+      ND.music.setVol((ND.meta && ND.meta.set ? (ND.meta.set.mVol ?? 70) : 70) / 100);
+    }
+  }
+
+  function syncMusicContext() {
+    if (!ND.music) return;
+    if (typeof ND.music.duck === 'function') ND.music.duck(false);
+    if (typeof ND.music.sync === 'function') ND.music.sync(ND.state || 'TITLE', ND.mode || 'PATROL', ND.bosses || []);
+    else if (typeof ND.music.setContext === 'function') ND.music.setContext(ND.state || 'TITLE', ND.mode || 'PATROL', ND.bosses || []);
+  }
+
+  function unlockAudio() {
+    sfx.init();
+    if (ND.music && typeof ND.music.unlock === 'function') ND.music.unlock();
+  }
+
+  // 1. Persistent Save State & Compact ND7 / Legacy ND6-ND1 FNV-1a Save Codes
   const SAVE_KEY = 'neon_drift_v6_save';
+  const SHIP_ORDER = Object.keys(SHIPS);
+  const SHAKE_OPTS = ['FULL', 'LOW', 'OFF'];
 
   function makeDefaultShipMeta(k) {
     const firstLight = SHIPS[k] && SHIPS[k].lights && SHIPS[k].lights[0] ? SHIPS[k].lights[0].id : '';
@@ -33,8 +53,8 @@
     shards: 0, plasma: 0, arc: 0, siege: 0, void: 0,
     unlocked: ['VIPER'], selected: 'VIPER',
     captured: null, abductionDone: false, rescueDone: false, raidUnlocked: false, raidDone: false, boss4Cleared: false,
-    diff: 2, highScore: 0, bossKinds: [], medals: [], debugUnlocked: false,
-    ships: {}, set: { vol: 85, shake: 'FULL', hpBars: true, tScale: 100, keys: { ...DEF_KEYS } }
+    diff: 2, highScore: 0, bossKinds: [], medals: [], debugUnlocked: false, _spdRefunded: true,
+    ships: {}, set: { vol: 85, mVol: 70, shake: 'FULL', hpBars: true, tScale: 100, keys: { ...DEF_KEYS } }
   };
 
   function resetMetaDefaults() {
@@ -43,9 +63,10 @@
     meta.captured = null; meta.abductionDone = false; meta.rescueDone = false;
     meta.raidUnlocked = false; meta.raidDone = false; meta.boss4Cleared = false;
     meta.diff = 2; meta.highScore = 0; meta.bossKinds = []; meta.medals = []; meta.debugUnlocked = false;
+    meta._spdRefunded = true;
     meta.ships = {};
-    Object.keys(SHIPS).forEach(k => { meta.ships[k] = makeDefaultShipMeta(k); });
-    meta.set = { vol: 85, shake: 'FULL', hpBars: true, tScale: 100, keys: { ...DEF_KEYS } };
+    SHIP_ORDER.forEach(k => { meta.ships[k] = makeDefaultShipMeta(k); });
+    meta.set = { vol: 85, mVol: 70, shake: 'FULL', hpBars: true, tScale: 100, keys: { ...DEF_KEYS } };
   }
   resetMetaDefaults();
 
@@ -58,6 +79,7 @@
     meta.arc = num(p.arc ?? p.arcCapacitor, meta.arc);
     meta.siege = num(p.siege ?? p.siegeCore, meta.siege);
     meta.void = num(p.void ?? p.voidSaw, meta.void);
+    meta._spdRefunded = !!p._spdRefunded;
 
     const rawUnl = Array.isArray(p.unlocked) ? p.unlocked : (Array.isArray(p.unlockedShips) ? p.unlockedShips : null);
     if (rawUnl) {
@@ -101,14 +123,22 @@
     const rawMed = Array.isArray(p.medals) ? p.medals : (Array.isArray(p.unlockedAchievements) ? p.unlockedAchievements : null);
     if (rawMed) meta.medals = [...new Set(rawMed.filter(x => typeof x === 'string'))];
 
-    Object.keys(SHIPS).forEach(id => {
+    let didSpdRefund = false;
+    SHIP_ORDER.forEach(id => {
       const base = makeDefaultShipMeta(id);
       const cur = meta.ships[id] || base;
       const ps = (p.ships && typeof p.ships[id] === 'object' && p.ships[id]) ? p.ships[id] : null;
       const merged = ps ? { ...base, ...cur, ...ps } : { ...base, ...cur };
+      if (ps && +ps.spd > 0 && !p._spdRefunded) {
+        const refund = [0, 55, 165, 355][Math.min(3, Math.floor(+ps.spd))] || 0;
+        meta.shards += refund;
+        merged.spd = 0;
+        didSpdRefund = true;
+      } else {
+        merged.spd = 0;
+      }
       merged.hull = num(merged.hull, 0);
       merged.dmg = num(merged.dmg, 0);
-      merged.spd = num(merged.spd, 0);
       merged.cd = num(merged.cd, 0);
       merged.mag = num(merged.mag, 0);
       merged.hvy = !!merged.hvy;
@@ -120,21 +150,25 @@
       if (!merged.lights.includes(merged.eqLight)) merged.eqLight = defLight;
       meta.ships[id] = merged;
     });
+    if (didSpdRefund || p._spdRefunded === undefined) meta._spdRefunded = true;
 
     const psSet = (p.set && typeof p.set === 'object') ? p.set : ((p.settings && typeof p.settings === 'object') ? p.settings : null);
     if (psSet) {
       const vol = Number.isFinite(+psSet.vol) ? Math.min(100, Math.max(0, Math.round(+psSet.vol))) : meta.set.vol;
+      const mVol = Number.isFinite(+psSet.mVol) ? Math.min(100, Math.max(0, Math.round(+psSet.mVol))) : (meta.set.mVol ?? 70);
       const tScale = Number.isFinite(+psSet.tScale) ? Math.min(145, Math.max(75, Math.round(+psSet.tScale))) : meta.set.tScale;
-      const shake = ['FULL', 'LOW', 'OFF'].includes(psSet.shake) ? psSet.shake : meta.set.shake;
+      const shake = SHAKE_OPTS.includes(psSet.shake) ? psSet.shake : meta.set.shake;
       const hpBars = psSet.hpBars !== undefined ? !!psSet.hpBars : meta.set.hpBars;
       const keys = { ...DEF_KEYS, ...(meta.set.keys || {}), ...((psSet.keys && typeof psSet.keys === 'object') ? psSet.keys : {}) };
-      meta.set = { ...meta.set, ...psSet, vol, tScale, shake, hpBars, keys };
+      meta.set = { ...meta.set, ...psSet, vol, mVol, tScale, shake, hpBars, keys };
     } else {
+      meta.set.mVol = meta.set.mVol ?? 70;
       meta.set.keys = { ...DEF_KEYS, ...(meta.set.keys || {}) };
     }
 
     sfx.vol = (meta.set.vol ?? 85) / 100;
-    return true;
+    syncMusicVol();
+    return didSpdRefund;
   }
 
   function fnv1aHex(str) {
@@ -146,8 +180,13 @@
     return (h >>> 0).toString(16).toUpperCase().padStart(8, '0');
   }
 
+  function toB64Url(str) {
+    return btoa(unescape(encodeURIComponent(str))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
   function decodeBase64Json(b64) {
-    const clean = b64.trim();
+    let clean = b64.trim().replace(/-/g, '+').replace(/_/g, '/');
+    while (clean.length % 4) clean += '=';
     try {
       return JSON.parse(decodeURIComponent(escape(atob(clean))));
     } catch (e) {
@@ -155,11 +194,113 @@
     }
   }
 
+  function packND7Array() {
+    let unlMask = 0;
+    SHIP_ORDER.forEach((k, i) => { if (meta.unlocked.includes(k)) unlMask |= (1 << i); });
+    const selIdx = Math.max(0, SHIP_ORDER.indexOf(meta.selected));
+    const capIdx = meta.captured ? SHIP_ORDER.indexOf(meta.captured) : -1;
+    const flagsMask =
+      (meta.abductionDone ? 1 : 0) |
+      (meta.rescueDone ? 2 : 0) |
+      (meta.raidUnlocked ? 4 : 0) |
+      (meta.raidDone ? 8 : 0) |
+      (meta.boss4Cleared ? 16 : 0) |
+      (meta.debugUnlocked ? 32 : 0) |
+      (meta.set.hpBars !== false ? 64 : 0);
+
+    let bossMask = 0;
+    (window.BOSS_DEFS || []).forEach((b, i) => { if (meta.bossKinds.includes(b.kind)) bossMask |= (1 << i); });
+
+    let medalMask = 0;
+    (window.MEDALS || []).forEach((m, i) => { if (meta.medals.includes(m.id)) medalMask |= (1 << i); });
+
+    const shipsPacked = SHIP_ORDER.map(k => {
+      const su = meta.ships[k] || makeDefaultShipMeta(k);
+      const lDefs = SHIPS[k].lights || [];
+      let lMask = 0;
+      lDefs.forEach((l, i) => { if ((su.lights || []).includes(l.id)) lMask |= (1 << i); });
+      const eqIdx = Math.max(0, lDefs.findIndex(l => l.id === su.eqLight));
+      return [su.hull || 0, su.dmg || 0, su.cd || 0, su.mag || 0, su.hvy ? 1 : 0, lMask, eqIdx];
+    });
+
+    const shakeIdx = Math.max(0, SHAKE_OPTS.indexOf(meta.set.shake));
+    const setArr = [meta.set.vol ?? 85, meta.set.mVol ?? 70, shakeIdx, meta.set.tScale ?? 100];
+
+    const diffKeys = {};
+    let hasKeyDiff = false;
+    Object.keys(DEF_KEYS).forEach(act => {
+      if (meta.set.keys && meta.set.keys[act] && meta.set.keys[act] !== DEF_KEYS[act]) {
+        diffKeys[act] = meta.set.keys[act];
+        hasKeyDiff = true;
+      }
+    });
+
+    return [
+      meta.shards || 0, meta.plasma || 0, meta.arc || 0, meta.siege || 0, meta.void || 0,
+      unlMask, selIdx, capIdx, flagsMask, meta.diff || 2, meta.highScore || 0,
+      bossMask, medalMask, shipsPacked, setArr, hasKeyDiff ? diffKeys : 0
+    ];
+  }
+
+  function unpackND7Array(arr) {
+    if (!Array.isArray(arr) || arr.length < 15) return null;
+    const unlMask = +arr[5] || 1;
+    const unlocked = SHIP_ORDER.filter((_, i) => (unlMask & (1 << i)) !== 0);
+    if (!unlocked.includes('VIPER')) unlocked.unshift('VIPER');
+
+    const selIdx = +arr[6] || 0;
+    const capIdx = +arr[7];
+    const flags = +arr[8] || 0;
+    const bossMask = +arr[11] || 0;
+    const medalMask = +arr[12] || 0;
+
+    const bossKinds = [];
+    (window.BOSS_DEFS || []).forEach((b, i) => { if (bossMask & (1 << i)) bossKinds.push(b.kind); });
+
+    const medals = [];
+    (window.MEDALS || []).forEach((m, i) => { if (medalMask & (1 << i)) medals.push(m.id); });
+
+    const ships = {};
+    const spArr = Array.isArray(arr[13]) ? arr[13] : [];
+    SHIP_ORDER.forEach((k, idx) => {
+      const row = Array.isArray(spArr[idx]) ? spArr[idx] : [];
+      const lDefs = SHIPS[k].lights || [];
+      const lMask = +row[5] || 1;
+      const lights = lDefs.filter((_, li) => (lMask & (1 << li)) !== 0).map(l => l.id);
+      if (lDefs[0] && !lights.includes(lDefs[0].id)) lights.unshift(lDefs[0].id);
+      const eqLight = (lDefs[+row[6]] && lDefs[+row[6]].id) ? lDefs[+row[6]].id : (lights[0] || '');
+      ships[k] = {
+        hull: +row[0] || 0, dmg: +row[1] || 0, spd: 0, cd: +row[2] || 0, mag: +row[3] || 0,
+        hvy: !!row[4], lights, eqLight
+      };
+    });
+
+    const st = Array.isArray(arr[14]) ? arr[14] : [85, 70, 0, 100];
+    const keys = { ...DEF_KEYS, ...((arr[15] && typeof arr[15] === 'object') ? arr[15] : {}) };
+
+    return {
+      shards: +arr[0] || 0, plasma: +arr[1] || 0, arc: +arr[2] || 0, siege: +arr[3] || 0, void: +arr[4] || 0,
+      unlocked, selected: SHIP_ORDER[selIdx] || 'VIPER',
+      captured: (capIdx >= 0 && SHIP_ORDER[capIdx]) ? SHIP_ORDER[capIdx] : null,
+      abductionDone: !!(flags & 1), rescueDone: !!(flags & 2), raidUnlocked: !!(flags & 4),
+      raidDone: !!(flags & 8), boss4Cleared: !!(flags & 16), debugUnlocked: !!(flags & 32),
+      diff: +arr[9] || 2, highScore: +arr[10] || 0,
+      bossKinds, medals, _spdRefunded: true, ships,
+      set: {
+        vol: st[0] ?? 85, mVol: st[1] ?? 70,
+        shake: SHAKE_OPTS[+st[2]] || 'FULL',
+        hpBars: !!(flags & 64),
+        tScale: st[3] ?? 100,
+        keys
+      }
+    };
+  }
+
   function exportSaveCode() {
     try {
-      const json = JSON.stringify(meta);
-      const b64 = btoa(unescape(encodeURIComponent(json)));
-      return `ND6-${fnv1aHex(b64)}-${b64}`;
+      const json = JSON.stringify(packND7Array());
+      const b64url = toB64Url(json);
+      return `ND7-${fnv1aHex(b64url)}-${b64url}`;
     } catch (e) { return ''; }
   }
 
@@ -169,23 +310,35 @@
       if (!trimmed) return false;
       const parts = trimmed.split('-');
       const prefix = (parts[0] || '').toUpperCase();
-      if (!['ND6', 'ND5', 'ND1'].includes(prefix) || parts.length < 2) return false;
+      if (!['ND7', 'ND6', 'ND5', 'ND1'].includes(prefix) || parts.length < 2) return false;
 
       let b64 = '';
-      if (parts.length >= 3 && /^[0-9A-Fa-f]{8}$/.test(parts[1])) {
+      if (prefix === 'ND7') {
+        if (parts.length < 3 || !/^[0-9A-Fa-f]{8}$/.test(parts[1])) return false;
         const hash = parts[1].toUpperCase();
         b64 = parts.slice(2).join('-');
         if (fnv1aHex(b64) !== hash) return false;
-      } else if (prefix === 'ND1' && parts.length === 2) {
-        b64 = parts[1];
+        const arr = decodeBase64Json(b64);
+        const obj = unpackND7Array(arr);
+        if (!obj) return false;
+        resetMetaDefaults();
+        applySaveObject(obj);
       } else {
-        return false;
+        if (parts.length >= 3 && /^[0-9A-Fa-f]{8}$/.test(parts[1])) {
+          const hash = parts[1].toUpperCase();
+          b64 = parts.slice(2).join('-');
+          if (fnv1aHex(b64) !== hash) return false;
+        } else if (prefix === 'ND1' && parts.length === 2) {
+          b64 = parts[1];
+        } else {
+          return false;
+        }
+        const parsed = decodeBase64Json(b64);
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return false;
+        resetMetaDefaults();
+        applySaveObject(parsed);
       }
 
-      const parsed = decodeBase64Json(b64);
-      if (!parsed || typeof parsed !== 'object') return false;
-      resetMetaDefaults();
-      applySaveObject(parsed);
       save();
       applyTouchScale();
       syncTitleUI();
@@ -195,6 +348,7 @@
 
   function loadSave() {
     let loadedFromKey = null;
+    let refundedSpd = false;
     try {
       for (const k of [SAVE_KEY, 'neon_drift_v5_save', 'neon_drift_v1_save']) {
         const raw = localStorage.getItem(k);
@@ -202,7 +356,7 @@
         const parsed = JSON.parse(raw);
         if (parsed && typeof parsed === 'object') {
           resetMetaDefaults();
-          applySaveObject(parsed);
+          refundedSpd = !!applySaveObject(parsed);
           loadedFromKey = k;
           break;
         }
@@ -210,7 +364,8 @@
     } catch (e) {}
     if (!SHIPS[meta.selected] || !meta.unlocked.includes(meta.selected)) meta.selected = 'VIPER';
     sfx.vol = (meta.set.vol ?? 85) / 100;
-    if (loadedFromKey && loadedFromKey !== SAVE_KEY) save();
+    syncMusicVol();
+    if ((loadedFromKey && loadedFromKey !== SAVE_KEY) || refundedSpd) save();
   }
 
   function save() {
@@ -249,6 +404,14 @@
 
   const reaperPurchasable = () => meta.unlocked.includes('REAPER') || meta.boss4Cleared || ['VIPER', 'TITAN', 'TEMPEST', 'PYRO'].every(s => meta.unlocked.includes(s));
 
+  const canAffordAnyShip = () => Object.values(SHIPS).some(s =>
+    !meta.unlocked.includes(s.id) &&
+    (!s.secret || reaperPurchasable()) &&
+    meta.shards >= s.cost &&
+    Object.entries(s.req).every(([rk, rv]) => (meta[rk] || 0) >= rv)
+  );
+  ND.canAffordAnyShip = canAffordAnyShip;
+
   let toastTimer = null;
   function showToast(msg) {
     const t = document.getElementById('toast');
@@ -277,7 +440,7 @@
       const n = Date.now();
       if (n - last < 200) return;
       last = n;
-      sfx.init();
+      unlockAudio();
       fn(e);
     };
     el.addEventListener('click', run);
@@ -290,12 +453,12 @@
     el.addEventListener('touchend', e => {
       if (e.cancelable) e.preventDefault();
       lastTouch = Date.now();
-      sfx.init();
+      unlockAudio();
       fn(e);
     }, { passive: false });
     el.addEventListener('click', e => {
       if (Date.now() - lastTouch < 450) return;
-      sfx.init();
+      unlockAudio();
       fn(e);
     });
   }
@@ -308,6 +471,7 @@
 
   function showModal(html) {
     if (ND.state === 'PLAYING') ND.state = 'PAUSED';
+    if (ND.music && typeof ND.music.duck === 'function') ND.music.duck(ND.state === 'PAUSED');
     modalRoot.innerHTML = `<div class="modal-bg">${html}</div>`;
     modalRoot.classList.remove('hidden');
   }
@@ -321,6 +485,7 @@
       ND.lastT = performance.now();
     }
     syncTitleUI();
+    syncMusicContext();
   }
 
   function syncTitleUI() {
@@ -331,6 +496,8 @@
     if (devTitle) devTitle.classList.toggle('hidden', !meta.debugUnlocked);
     const dbgTop = document.getElementById('btn-dbg-top');
     if (dbgTop) dbgTop.classList.toggle('hidden', !meta.debugUnlocked);
+    syncMusicVol();
+    syncMusicContext();
   }
   syncTitleUI();
 
@@ -403,9 +570,9 @@
         <button type="button" class="abtn pk !w-auto px-3 py-1" data-act="close">✕ BACK</button>
       </div>
       <div class="m-bd">
-        <div class="icard"><div><b class="font-orb text-cyan-300 text-sm">SECTOR PATROL</b><p class="text-xs text-slate-300 mt-1">Open 360° survival arena. Farm Warp Shards, upgrade your Armory, and battle all 6 Dreadnoughts.</p></div><button type="button" class="abtn eq" data-act="start" data-id="PATROL">LAUNCH SECTOR PATROL</button></div>
-        ${canRescue ? `<div class="icard border-pink-500/60"><div><b class="font-orb text-pink-400 text-sm">[!] RESCUE GAUNTLET (ONE-TIME)</b><p class="text-xs text-slate-300 mt-1">Locked laser-wall room! Survive 4 ambush waves and defeat the Containment Warden to recover ${SHIPS[meta.captured].name}.</p></div><button type="button" class="abtn pk" data-act="start" data-id="RESCUE">LAUNCH RESCUE GAUNTLET</button></div>` : ''}
-        ${canRaid ? `<div class="icard border-amber-400/60"><div><b class="font-orb text-amber-300 text-sm">[!] BASE RAID ASSAULT (ONE-TIME)</b><p class="text-xs text-slate-300 mt-1">Offensive vertical trench assault! Smash defense turrets, laser gates, and the Citadel Overlord Core.</p></div><button type="button" class="abtn up" data-act="start" data-id="RAID">LAUNCH BASE RAID ASSAULT</button></div>` : ''}
+        <div class="icard"><div><b class="font-orb text-cyan-300 text-sm">SECTOR PATROL</b><p class="text-xs text-slate-300 mt-1">Open 360° survival arena. Farm Warp Shards, upgrade your Armory, and battle all ${(window.BOSS_DEFS || []).length || 7} Dreadnoughts.</p></div><button type="button" class="abtn eq" data-act="start" data-id="PATROL">LAUNCH SECTOR PATROL</button></div>
+        ${canRescue ? `<div class="icard border-pink-500/60"><div><b class="font-orb text-pink-400 text-sm">[!] RESCUE GAUNTLET (ONE-TIME)</b><p class="text-xs text-slate-300 mt-1">Locked laser-wall room! Survive 6 ambush waves and defeat the Containment Warden to recover ${SHIPS[meta.captured].name}.</p></div><button type="button" class="abtn pk" data-act="start" data-id="RESCUE">LAUNCH RESCUE GAUNTLET</button></div>` : ''}
+        ${canRaid ? `<div class="icard border-amber-400/60"><div><b class="font-orb text-amber-300 text-sm">[!] BASE RAID ASSAULT (ONE-TIME)</b><p class="text-xs text-slate-300 mt-1">Offensive vertical trench assault! Smash defense turrets, barrier generators, laser gates, and the Citadel Overlord Core.</p></div><button type="button" class="abtn up" data-act="start" data-id="RAID">LAUNCH BASE RAID ASSAULT</button></div>` : ''}
       </div>
     </div>`);
   }
@@ -413,6 +580,7 @@
   function openHangar() {
     const rows = Object.values(SHIPS).map(s => {
       const rev = !s.secret || reaperPurchasable(), own = meta.unlocked.includes(s.id), cap = meta.captured === s.id, eq = meta.selected === s.id && !cap;
+      const vLock = s.id === 'VIPER' && !meta.rescueDone;
       const su = meta.ships[s.id], lObj = s.lights.find(x => x.id === su.eqLight) || s.lights[0];
       const reqTxt = [`${s.cost} ◈`, ...Object.entries(s.req).map(([rk, rv]) => `${rv} ${RELICS[rk].sym}`)].join(' + ');
       const canBuy = !own && rev && meta.shards >= s.cost && Object.entries(s.req).every(([rk, rv]) => (meta[rk] || 0) >= rv);
@@ -426,11 +594,12 @@
           <div class="text-xs text-slate-300">Weapon type: <b>${rev ? s.wpn : '???'}</b></div>
           <div class="text-xs text-slate-300">Equipped light: <b class="text-cyan-400">${rev ? lObj.name : '???'}</b></div>
           <div class="text-xs text-slate-400 mb-1">Description: ${rev ? s.desc : 'Encrypted anomalous hull signature.'}</div>
+          ${vLock ? `<div class="text-[11px] text-amber-300/90 mb-1">Unlock &amp; rescue hull first</div>` : ''}
           <div class="flex gap-2">
             ${!rev ? `<button type="button" class="abtn" disabled>CLASSIFIED</button>` :
               (!own ? `<button type="button" class="abtn" data-act="buy-ship" data-id="${s.id}" ${canBuy ? '' : 'disabled'}>BUY (${reqTxt})</button>` :
               `<button type="button" class="abtn ${eq ? 'eq' : ''}" data-act="sel-ship" data-id="${s.id}" ${cap || eq ? 'disabled' : ''}>${cap ? 'CAPTURED' : (eq ? '✓ SELECTED' : 'SELECT')}</button>
-               <button type="button" class="abtn up" data-act="open-eng" data-id="${s.id}">UPGRADE</button>`)}
+               <button type="button" class="abtn up" data-act="open-eng" data-id="${s.id}" ${vLock ? 'disabled' : ''}>${vLock ? 'LOCKED PRE-RESCUE' : 'UPGRADE'}</button>`)}
           </div>
         </div>
       </div>`;
@@ -455,6 +624,11 @@
   }
 
   function openEngineering(id) {
+    if (id === 'VIPER' && !meta.rescueDone) {
+      showToast('UNLOCK & RESCUE HULL FIRST');
+      openHangar();
+      return;
+    }
     ND.curEngId = id; const s = SHIPS[id], su = meta.ships[id];
     const tierCost = lv => ({ sh: [55, 110, 190][lv] || 999, rKey: lv >= 2 ? (Object.keys(s.req)[0] || 'plasma') : null });
     const statCards = HANGAR_TREES.map(t => {
@@ -504,7 +678,7 @@
     }).join('');
     const modHtml = arm.mods.map((u, idx) => {
       const lv = runUpg[u.k] || 0, mx = lv >= 1, cost = u.p[0];
-      return `<div class="icard ${mx ? 'on' : ''}"><div><div class="flex justify-between items-center gap-1"><b class="font-orb text-xs text-amber-300">${idx + 5}. ${u.n}</b><span class="text-[11px] font-orb ${mx ? 'text-emerald-400' : 'text-slate-400'}">${mx ? 'INSTALLED' : 'ONE-TIME'}</span></div><p class="text-xs text-slate-400 mt-1">${u.d}</p></div>
+      return `<div class="icard ${mx ? 'on' : ''}"><div><div class="flex justify-between items-center gap-1"><b class="font-orb text-xs text-amber-300">${arm.core.length + idx + 1}. ${u.n}</b><span class="text-[11px] font-orb ${mx ? 'text-emerald-400' : 'text-slate-400'}">${mx ? 'INSTALLED' : 'ONE-TIME'}</span></div><p class="text-xs text-slate-400 mt-1">${u.d}</p></div>
         <button type="button" class="abtn ${mx ? 'eq' : 'up'}" data-act="buy-arm" data-id="${u.k}" ${mx || (ND.credits || 0) < cost ? 'disabled' : ''}>${mx ? 'INSTALLED' : `INSTALL — ${cost} CR`}</button></div>`;
     }).join('');
 
@@ -549,7 +723,7 @@
     const shipToggles = Object.values(SHIPS).map(s => `<button type="button" class="abtn ${meta.unlocked.includes(s.id) ? 'eq' : 'pk'}" data-act="dbg-ship" data-id="${s.id}">${s.id}: ${meta.unlocked.includes(s.id) ? 'OWNED' : 'LOCKED'}</button>`).join('');
     showModal(`<div class="card-m border-pink-500/80">
       <div class="m-hdr flex justify-between items-center">
-        <span class="font-orb font-black text-pink-500 text-sm sm:text-base tracking-wider">DEVELOPER DEBUG CONSOLE (v6.4.3)</span>
+        <span class="font-orb font-black text-pink-500 text-sm sm:text-base tracking-wider">DEVELOPER DEBUG CONSOLE (v6.5.0)</span>
         <button type="button" class="abtn pk !w-auto px-3 py-1" data-act="close">✕ CLOSE</button>
       </div>
       <div class="m-bd">
@@ -576,7 +750,7 @@
           ${BOSS_DEFS.map((b, i) => `<button type="button" class="abtn pk" data-act="dbg-sb" data-id="${i}">BOSS ${i + 1}: ${b.kind}</button>`).join('')}
           <button type="button" class="abtn pk" data-act="dbg-sb" data-id="WARDEN">STORY: WARDEN</button>
           <button type="button" class="abtn pk" data-act="dbg-sb" data-id="OVERLORD">STORY: OVERLORD</button>
-          <button type="button" class="abtn pk" data-act="dbg-allb">SPAWN ALL 6 BOSSES</button>
+          <button type="button" class="abtn pk" data-act="dbg-allb">SPAWN ALL 7 BOSSES</button>
           <button type="button" class="abtn up" data-act="dbg-clr">CLEAR ARENA</button>
         </div>
         <div class="font-orb text-xs text-cyan-400 border-l-2 border-cyan-400 pl-2">4. STORY MISSION TRIGGERS & RESETS</div>
@@ -607,6 +781,7 @@
   function openSettings() {
     const kNames = { up: 'Thrust Up', down: 'Thrust Down', left: 'Thrust Left', right: 'Thrust Right', fire: 'Fire / Slash', dash: 'Phase Dash', skill: 'Light Ability', ult: 'Heavy Ability', shop: 'Open Armory' };
     const kRows = Object.entries(kNames).map(([act, lbl]) => `<button type="button" class="abtn cy" data-act="rebind" data-id="${act}">${lbl}: ${ND.rebindKey === act ? 'PRESS KEY...' : meta.set.keys[act]}</button>`).join('');
+    const mVol = meta.set.mVol ?? 70;
     showModal(`<div class="card-m max-w-2xl">
       <div class="m-hdr flex justify-between items-center">
         <span class="font-orb font-black text-cyan-400 text-base tracking-wider">SETTINGS & CONTROLS</span>
@@ -615,10 +790,19 @@
       <div class="m-bd">
         <div class="font-orb text-xs text-cyan-400 border-l-2 border-cyan-400 pl-2">DIFFICULTY: <span id="dlbl" class="text-amber-300">${D_MAP[meta.diff]}</span></div>
         <input type="range" id="s-diff" min="1" max="3" value="${meta.diff}" class="w-full accent-cyan-400">
-        <div class="font-orb text-xs text-cyan-400 border-l-2 border-cyan-400 pl-2">AUDIO VOLUME (<span id="vlbl">${meta.set.vol}</span>%) & TOUCH SCALE (<span id="tlbl">${meta.set.tScale}</span>%)</div>
-        <div class="flex gap-3">
-          <input type="range" id="s-vol" min="0" max="100" value="${meta.set.vol}" class="flex-1 accent-emerald-400">
-          <input type="range" id="s-tsc" min="75" max="145" value="${meta.set.tScale}" class="flex-1 accent-amber-400">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="flex flex-col gap-1">
+            <span class="font-orb text-[11px] text-emerald-400">SFX VOLUME (<span id="vlbl">${meta.set.vol}</span>%)</span>
+            <input type="range" id="s-vol" min="0" max="100" value="${meta.set.vol}" class="w-full accent-emerald-400">
+          </div>
+          <div class="flex flex-col gap-1">
+            <span class="font-orb text-[11px] text-purple-300">MUSIC VOLUME (<span id="mvlbl">${mVol}</span>%)</span>
+            <input type="range" id="s-mvol" min="0" max="100" value="${mVol}" class="w-full accent-purple-400">
+          </div>
+          <div class="flex flex-col gap-1">
+            <span class="font-orb text-[11px] text-amber-300">TOUCH SCALE (<span id="tlbl">${meta.set.tScale}</span>%)</span>
+            <input type="range" id="s-tsc" min="75" max="145" value="${meta.set.tScale}" class="w-full accent-amber-400">
+          </div>
         </div>
         <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
           <button type="button" class="abtn" data-act="tog-shk">SCREEN SHAKE: ${meta.set.shake}</button>
@@ -627,9 +811,9 @@
         </div>
         <div class="font-orb text-xs text-cyan-400 border-l-2 border-cyan-400 pl-2">KEYBINDS (TAP TO REBIND)</div>
         <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">${kRows}</div>
-        <div class="font-orb text-xs text-amber-400 border-l-2 border-amber-400 pl-2">FNV-1A SAVE CODES (BACKUP / TRANSFER)</div>
+        <div class="font-orb text-xs text-amber-400 border-l-2 border-amber-400 pl-2">COMPACT SAVE CODES (BACKUP / TRANSFER)</div>
         <div class="flex gap-2 flex-col sm:flex-row">
-          <input type="text" id="save-code-in" placeholder="Paste ND6-... save code here" class="flex-1 px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-cyan-200 select-text" style="user-select:text;-webkit-user-select:text">
+          <input type="text" id="save-code-in" placeholder="Paste ND7-... or ND6-... save code" class="flex-1 px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-cyan-200 select-text" style="user-select:text;-webkit-user-select:text">
           <button type="button" class="abtn eq !w-auto px-3" data-act="save-exp">COPY CODE</button>
           <button type="button" class="abtn up !w-auto px-3" data-act="save-imp">LOAD CODE</button>
         </div>
@@ -660,7 +844,10 @@
     if (act === 'close') closeModal();
     else if (act === 'start') { closeModal(); if (ND.startGame) ND.startGame(id); }
     else if (act === 'open-hangar') openHangar();
-    else if (act === 'open-eng') openEngineering(id);
+    else if (act === 'open-eng') {
+      if (id === 'VIPER' && !meta.rescueDone) { showToast('UNLOCK & RESCUE HULL FIRST'); return; }
+      openEngineering(id);
+    }
     else if (act === 'open-arm') openArmory();
     else if (act === 'open-ext') openExtractConfirm();
     else if (act === 'do-ext') { closeModal(); if (ND.finishRun) ND.finishRun(true); }
@@ -674,17 +861,20 @@
       if (Object.keys(SHIPS).every(k => meta.unlocked.includes(k))) unlockMedal('m_all');
       openHangar();
     } else if (act === 'buy-eng') {
+      if (ND.curEngId === 'VIPER' && !meta.rescueDone) return;
       const s = SHIPS[ND.curEngId], su = meta.ships[ND.curEngId], lv = su[id] || 0, sh = [55, 110, 190][lv], rKey = lv >= 2 ? (Object.keys(s.req)[0] || 'plasma') : null;
       meta.shards -= sh; if (rKey) meta[rKey]--; su[id] = lv + 1; save(); sfx.power();
       if (HANGAR_TREES.every(t => (su[t.k] || 0) >= t.max) && su.hvy) unlockMedal('m_max');
       openEngineering(ND.curEngId);
     } else if (act === 'buy-hvy') {
+      if (ND.curEngId === 'VIPER' && !meta.rescueDone) return;
       const s = SHIPS[ND.curEngId], su = meta.ships[ND.curEngId];
       meta.shards -= s.heavy.cost; Object.entries(s.heavy.req).forEach(([k, v]) => meta[k] -= v);
       su.hvy = true; save(); sfx.power();
       if (HANGAR_TREES.every(t => (su[t.k] || 0) >= t.max) && su.hvy) unlockMedal('m_max');
       openEngineering(ND.curEngId);
     } else if (act === 'buy-light') {
+      if (ND.curEngId === 'VIPER' && !meta.rescueDone) return;
       const s = SHIPS[ND.curEngId], su = meta.ships[ND.curEngId], l = s.lights.find(x => x.id === id);
       meta.shards -= l.cost; su.lights.push(l.id); su.eqLight = l.id; save(); sfx.power(); openEngineering(ND.curEngId);
     } else if (act === 'eq-light') { meta.ships[ND.curEngId].eqLight = id; save(); openEngineering(ND.curEngId); }
@@ -730,10 +920,16 @@
       if (meta.unlocked.includes(id)) { meta.unlocked = meta.unlocked.filter(x => x !== id); if (meta.selected === id) meta.selected = 'VIPER'; }
       else meta.unlocked.push(id);
       save(); openDebug();
-    } else if (act === 'dbg-se') { if (player && ND.spawnEnemy) { closeModal(); ND.spawnEnemy(id); } }
-    else if (act === 'dbg-sb') { if (player && ND.spawnBoss) { closeModal(); ND.spawnBoss(isNaN(+id) ? id : +id); } }
-    else if (act === 'dbg-allb') { if (player && ND.spawnBoss) { closeModal(); for (let i = 0; i < 6; i++) ND.spawnBoss(i); } }
-    else if (act === 'dbg-clr') {
+    } else if (act === 'dbg-se') {
+      if (!player) showToast('LAUNCH A RUN FIRST');
+      else if (ND.spawnEnemy) { ND.spawnEnemy(id); sfx.power(); updateHUD(); showToast('SPAWNED IN ARENA'); }
+    } else if (act === 'dbg-sb') {
+      if (!player) showToast('LAUNCH A RUN FIRST');
+      else if (ND.spawnBoss) { ND.spawnBoss(isNaN(+id) ? id : +id); sfx.power(); updateHUD(); showToast('SPAWNED IN ARENA'); }
+    } else if (act === 'dbg-allb') {
+      if (!player) showToast('LAUNCH A RUN FIRST');
+      else if (ND.spawnBoss) { for (let i = 0; i < BOSS_DEFS.length; i++) ND.spawnBoss(i); sfx.power(); updateHUD(); showToast('SPAWNED IN ARENA'); }
+    } else if (act === 'dbg-clr') {
       if (ND.enemies) ND.enemies.length = 0;
       if (ND.bosses) ND.bosses.length = 0;
       if (ND.eBullets) ND.eBullets.length = 0;
@@ -755,7 +951,7 @@
     if (!btn || btn.disabled) return;
     const now = Date.now(); if (now - lastModalTap < 180) return; lastModalTap = now;
     if (e.type === 'touchend' && e.cancelable) e.preventDefault();
-    sfx.init(); handleModalAct(btn.dataset.act, btn.dataset, btn);
+    unlockAudio(); handleModalAct(btn.dataset.act, btn.dataset, btn);
   };
   modalRoot.addEventListener('click', onModalEvent);
   modalRoot.addEventListener('touchend', onModalEvent, { passive: false });
@@ -763,6 +959,7 @@
     const t = e.target;
     if (t.id === 's-diff') { meta.diff = +t.value; const el = document.getElementById('dlbl'); if (el) el.textContent = D_MAP[meta.diff]; save(); }
     else if (t.id === 's-vol') { meta.set.vol = +t.value; sfx.vol = meta.set.vol / 100; const el = document.getElementById('vlbl'); if (el) el.textContent = meta.set.vol; save(); }
+    else if (t.id === 's-mvol') { meta.set.mVol = +t.value; syncMusicVol(); const el = document.getElementById('mvlbl'); if (el) el.textContent = meta.set.mVol; save(); }
     else if (t.id === 's-tsc') { meta.set.tScale = +t.value; applyTouchScale(); const el = document.getElementById('tlbl'); if (el) el.textContent = meta.set.tScale; save(); }
     else if (t.id === 'wipe-2' && +t.value >= 96) {
       try {
@@ -789,7 +986,7 @@
   tap(document.getElementById('slash-btn'), () => ND.firePrimary && ND.firePrimary());
 
   Object.assign(ND, {
-    loadSave, save, applyTouchScale, toggleFullscreen, showToast, unlockMedal, tap,
+    canAffordAnyShip, loadSave, save, applyTouchScale, toggleFullscreen, showToast, unlockMedal, tap,
     showModal, closeModal, syncTitleUI, openHangar, openEngineering, openArmory,
     openExtractConfirm, openDebug, openMedals, openSettings, updateHUD
   });
