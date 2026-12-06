@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<title>NEON DRIFT v6.4.2</title>
+<title>NEON DRIFT v6.4.3</title>
 <script src="https://cdn.tailwindcss.com"></script>
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800;900&family=Press+Start+2P&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet">
 <style>
@@ -18,7 +18,9 @@
   .font-orb{font-family:'Orbitron',sans-serif}
   .font-pix{font-family:'Press Start 2P',monospace}
 
-  #title-screen{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:flex-start;align-items:center;gap:clamp(10px,2.2vh,22px);padding:max(14px,env(safe-area-inset-top)) 14px max(18px,env(safe-area-inset-bottom))}
+  #title-screen{position:absolute;inset:0;height:var(--app-h,100dvh);display:flex;flex-direction:column;justify-content:flex-start;align-items:center;gap:clamp(10px,2.2vh,22px);padding:max(14px,env(safe-area-inset-top)) 14px max(18px,env(safe-area-inset-bottom))}
+  body.in-iframe #title-screen{bottom:auto;height:89vh;max-height:89vh;padding-bottom:10px}
+  #title-spacer{flex:1 1 auto;min-height:70px;width:100%}
   .logo-stack{text-align:center;line-height:1.02;margin-top:0;cursor:pointer;text-shadow:0 0 26px rgba(0,243,255,.68),0 4px 0 #06182c;transition:transform .12s ease}
   .logo-n{font-family:'Orbitron',sans-serif;font-weight:900;font-size:clamp(2.2rem,9.5vw,4.1rem);letter-spacing:8px;color:#00f3ff;display:block}
   .logo-d{font-family:'Orbitron',sans-serif;font-weight:900;font-size:clamp(2.0rem,8.8vw,3.7rem);letter-spacing:10px;color:#fff;display:block}
@@ -67,6 +69,7 @@
   .setbtn:active{transform:scale(.97)}
 
   .ver{font-family:'Press Start 2P',monospace;font-size:.64rem;color:#64748b;cursor:pointer;padding:6px 4px;margin-top:4px;align-self:flex-start;pointer-events:auto;z-index:20;display:inline-block}
+  body.in-iframe .ver{margin-left:48px}
 
   .hud-pill{padding:4px 11px;border-radius:99px;background:linear-gradient(165deg,rgba(15,24,48,.94),rgba(6,10,22,.98));font-family:'Orbitron',sans-serif;font-size:9.5px;font-weight:800;letter-spacing:1px;cursor:pointer;box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 4px 12px rgba(0,0,0,.55);transition:transform .1s,filter .15s}
   .hud-pill:hover{filter:brightness(1.14)}
@@ -110,7 +113,13 @@
   #toast.show{transform:translate(-50%,0)}
 
   #touch{position:fixed;bottom:max(24px,calc(env(safe-area-inset-bottom) + 14px));left:0;right:0;padding:0 max(16px,env(safe-area-inset-left));display:none;justify-content:space-between;align-items:flex-end;z-index:14;pointer-events:none}
-  body.in-iframe #touch{bottom:auto;top:min(calc(100% - 18px),78vh);transform:translateY(-100%)}
+  body.in-iframe #touch{bottom:auto;top:min(calc(100% - 14px),89vh);transform:translateY(-100%)}
+  :fullscreen #title-screen,:fullscreen body.in-iframe #title-screen,body.in-iframe:fullscreen #title-screen{bottom:0;height:100dvh;max-height:100dvh;padding-bottom:max(18px,env(safe-area-inset-bottom))}
+  :-webkit-full-screen #title-screen,:-webkit-full-screen body.in-iframe #title-screen,body.in-iframe:-webkit-full-screen #title-screen{bottom:0;height:100dvh;max-height:100dvh;padding-bottom:max(18px,env(safe-area-inset-bottom))}
+  :fullscreen #touch,:fullscreen body.in-iframe #touch,body.in-iframe:fullscreen #touch{bottom:max(20px,calc(env(safe-area-inset-bottom) + 12px));top:auto;transform:none}
+  :-webkit-full-screen #touch,:-webkit-full-screen body.in-iframe #touch,body.in-iframe:-webkit-full-screen #touch{bottom:max(20px,calc(env(safe-area-inset-bottom) + 12px));top:auto;transform:none}
+  :fullscreen body.in-iframe .ver,body.in-iframe:fullscreen .ver{margin-left:0}
+  :-webkit-full-screen body.in-iframe .ver,body.in-iframe:-webkit-full-screen .ver{margin-left:0}
   @media (pointer:coarse),(max-width:860px){#touch.on{display:flex}}
   #st-move{transform-origin:bottom left}
   #touch-right{transform-origin:bottom right}
@@ -135,7 +144,7 @@
       <span class="logo-n">NEON</span>
       <span class="logo-d">DRIFT</span>
     </div>
-    <div id="title-spacer" style="height: clamp(135px, 26vh, 220px); flex-shrink: 0;"></div>
+    <div id="title-spacer" style="flex: 1 1 auto; min-height: 70px; width: 100%;"></div>
     <div class="flex flex-col items-center w-full">
       <div id="title-ship-label" class="font-orb text-[11px] tracking-[2.2px] text-sky-300 bg-slate-950/85 border border-cyan-400/40 px-3.5 py-1 rounded-full mb-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,.12),0_0_14px_rgba(0,243,255,.18)]">VIPER INTERCEPTOR</div>
       <div class="w-[min(320px,88vw)] flex flex-col gap-2.5">
@@ -147,7 +156,7 @@
           <button type="button" class="sqbtn" id="btn-fs-title" title="Fullscreen">⛶</button>
           <button type="button" class="sqbtn hidden" id="btn-dev-title" title="Developer Console">Dev</button>
         </div>
-        <div class="ver" id="ver-trigger">v6.4.2</div>
+        <div class="ver" id="ver-trigger">v6.4.3</div>
       </div>
     </div>
   </div>
@@ -210,10 +219,10 @@
   <div id="modal-root" class="hidden"></div>
 </div>
 
-<script src="sprites.js?v=6.4.2"></script>
-<script src="ships.js?v=6.4.2"></script>
-<script src="sfx.js?v=6.4.2"></script>
-<script src="ui.js?v=6.4.2"></script>
-<script src="engine.js?v=6.4.2"></script>
+<script src="sprites.js?v=6.4.3"></script>
+<script src="ships.js?v=6.4.3"></script>
+<script src="sfx.js?v=6.4.3"></script>
+<script src="ui.js?v=6.4.3"></script>
+<script src="engine.js?v=6.4.3"></script>
 </body>
 </html>
