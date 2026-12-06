@@ -1,11 +1,28 @@
-// NEON DRIFT v6.3.14 — Save System, HUD, Fullscreen & Modal UI (ui.js)
+// NEON DRIFT v6.4.0 — Save System, HUD, Fullscreen & Modal UI (ui.js)
 (() => {
   const ND = window.ND = window.ND || {};
   ND.rebindKey = null;
   ND.curEngId = 'VIPER';
   ND.dbg = ND.dbg || { god: false, zeroCd: false, superDps: false };
 
-  // 1. Persistent Save State & FNV-1a Save Codes
+  // Dynamic Viewport Height Lock for Mobile Portrait & Google Sites Iframes
+  function syncViewportLock() {
+    const h = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+    if (h > 0) document.documentElement.style.setProperty('--app-h', `${Math.round(h)}px`);
+  }
+  syncViewportLock();
+  window.addEventListener('resize', syncViewportLock);
+  window.addEventListener('orientationchange', syncViewportLock);
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', syncViewportLock);
+
+  // 1. Persistent Save State & Cross-Version FNV-1a Save Codes
+  const SAVE_KEY = 'neon_drift_v6_save';
+
+  function makeDefaultShipMeta(k) {
+    const firstLight = SHIPS[k] && SHIPS[k].lights && SHIPS[k].lights[0] ? SHIPS[k].lights[0].id : '';
+    return { hull: 0, dmg: 0, spd: 0, cd: 0, mag: 0, hvy: false, lights: firstLight ? [firstLight] : [], eqLight: firstLight };
+  }
+
   const meta = ND.meta = {
     shards: 0, plasma: 0, arc: 0, siege: 0, void: 0,
     unlocked: ['VIPER'], selected: 'VIPER',
@@ -13,9 +30,106 @@
     diff: 2, highScore: 0, bossKinds: [], medals: [], debugUnlocked: false,
     ships: {}, set: { vol: 85, shake: 'FULL', hpBars: true, tScale: 100, keys: { ...DEF_KEYS } }
   };
-  Object.keys(SHIPS).forEach(k => {
-    meta.ships[k] = { hull: 0, dmg: 0, spd: 0, cd: 0, mag: 0, hvy: false, lights: [SHIPS[k].lights[0].id], eqLight: SHIPS[k].lights[0].id };
-  });
+
+  function resetMetaDefaults() {
+    meta.shards = 0; meta.plasma = 0; meta.arc = 0; meta.siege = 0; meta.void = 0;
+    meta.unlocked = ['VIPER']; meta.selected = 'VIPER';
+    meta.captured = null; meta.abductionDone = false; meta.rescueDone = false;
+    meta.raidUnlocked = false; meta.raidDone = false; meta.boss4Cleared = false;
+    meta.diff = 2; meta.highScore = 0; meta.bossKinds = []; meta.medals = []; meta.debugUnlocked = false;
+    meta.ships = {};
+    Object.keys(SHIPS).forEach(k => { meta.ships[k] = makeDefaultShipMeta(k); });
+    meta.set = { vol: 85, shake: 'FULL', hpBars: true, tScale: 100, keys: { ...DEF_KEYS } };
+  }
+  resetMetaDefaults();
+
+  function applySaveObject(p) {
+    if (!p || typeof p !== 'object') return false;
+    const num = (v, def) => (v !== undefined && v !== null && Number.isFinite(+v)) ? Math.max(0, Math.floor(+v)) : def;
+
+    meta.shards = num(p.shards, meta.shards);
+    meta.plasma = num(p.plasma ?? p.plasmaCore, meta.plasma);
+    meta.arc = num(p.arc ?? p.arcCapacitor, meta.arc);
+    meta.siege = num(p.siege ?? p.siegeCore, meta.siege);
+    meta.void = num(p.void ?? p.voidSaw, meta.void);
+
+    const rawUnl = Array.isArray(p.unlocked) ? p.unlocked : (Array.isArray(p.unlockedShips) ? p.unlockedShips : null);
+    if (rawUnl) {
+      const valid = [...new Set(rawUnl.filter(k => typeof k === 'string' && SHIPS[k]))];
+      if (!valid.includes('VIPER')) valid.unshift('VIPER');
+      meta.unlocked = valid;
+    } else if (!Array.isArray(meta.unlocked) || !meta.unlocked.includes('VIPER')) {
+      meta.unlocked = ['VIPER'];
+    }
+
+    const sel = p.selected || p.selectedShip;
+    if (typeof sel === 'string' && SHIPS[sel]) meta.selected = sel;
+    if (!SHIPS[meta.selected] || !meta.unlocked.includes(meta.selected)) meta.selected = 'VIPER';
+
+    const cap = p.captured !== undefined ? p.captured : p.capturedShip;
+    if (cap !== undefined) meta.captured = (typeof cap === 'string' && SHIPS[cap]) ? cap : null;
+
+    if (p.abductionDone !== undefined || p.rescueCompletedOnce !== undefined) {
+      meta.abductionDone = !!(p.abductionDone || p.rescueCompletedOnce);
+    }
+    if (p.rescueDone !== undefined || p.rescueCompletedOnce !== undefined) {
+      meta.rescueDone = !!(p.rescueDone || p.rescueCompletedOnce);
+    }
+    if (p.raidUnlocked !== undefined) meta.raidUnlocked = !!p.raidUnlocked;
+    if (p.raidDone !== undefined) meta.raidDone = !!p.raidDone;
+
+    const rawBk = Array.isArray(p.bossKinds) ? p.bossKinds : (Array.isArray(p.defeatedBossKinds) ? p.defeatedBossKinds : null);
+    if (rawBk) meta.bossKinds = [...new Set(rawBk.filter(x => typeof x === 'string'))];
+
+    if (p.boss4Cleared !== undefined || meta.bossKinds.includes('LEVIATHAN')) {
+      meta.boss4Cleared = !!(p.boss4Cleared || meta.bossKinds.includes('LEVIATHAN'));
+    }
+
+    if ([1, 2, 3].includes(+p.diff)) meta.diff = +p.diff;
+    meta.highScore = num(p.highScore, meta.highScore);
+
+    if (p.debugUnlocked !== undefined || p.debug !== undefined) {
+      meta.debugUnlocked = !!(p.debugUnlocked || p.debug);
+    }
+
+    const rawMed = Array.isArray(p.medals) ? p.medals : (Array.isArray(p.unlockedAchievements) ? p.unlockedAchievements : null);
+    if (rawMed) meta.medals = [...new Set(rawMed.filter(x => typeof x === 'string'))];
+
+    Object.keys(SHIPS).forEach(id => {
+      const base = makeDefaultShipMeta(id);
+      const cur = meta.ships[id] || base;
+      const ps = (p.ships && typeof p.ships[id] === 'object' && p.ships[id]) ? p.ships[id] : null;
+      const merged = ps ? { ...base, ...cur, ...ps } : { ...base, ...cur };
+      merged.hull = num(merged.hull, 0);
+      merged.dmg = num(merged.dmg, 0);
+      merged.spd = num(merged.spd, 0);
+      merged.cd = num(merged.cd, 0);
+      merged.mag = num(merged.mag, 0);
+      merged.hvy = !!merged.hvy;
+      const validIds = SHIPS[id].lights.map(l => l.id);
+      const defLight = validIds[0];
+      const lArr = Array.isArray(merged.lights) ? merged.lights.filter(x => validIds.includes(x)) : [];
+      if (defLight && !lArr.includes(defLight)) lArr.unshift(defLight);
+      merged.lights = [...new Set(lArr)];
+      if (!merged.lights.includes(merged.eqLight)) merged.eqLight = defLight;
+      meta.ships[id] = merged;
+    });
+
+    const psSet = (p.set && typeof p.set === 'object') ? p.set : ((p.settings && typeof p.settings === 'object') ? p.settings : null);
+    if (psSet) {
+      const vol = Number.isFinite(+psSet.vol) ? Math.min(100, Math.max(0, Math.round(+psSet.vol))) : meta.set.vol;
+      const tScale = Number.isFinite(+psSet.tScale) ? Math.min(145, Math.max(75, Math.round(+psSet.tScale))) : meta.set.tScale;
+      const shake = ['FULL', 'LOW', 'OFF'].includes(psSet.shake) ? psSet.shake : meta.set.shake;
+      const hpBars = psSet.hpBars !== undefined ? !!psSet.hpBars : meta.set.hpBars;
+      const keys = { ...DEF_KEYS, ...(meta.set.keys || {}), ...((psSet.keys && typeof psSet.keys === 'object') ? psSet.keys : {}) };
+      meta.set = { ...meta.set, ...psSet, vol, tScale, shake, hpBars, keys };
+    } else {
+      meta.set.keys = { ...DEF_KEYS, ...(meta.set.keys || {}) };
+    }
+
+    sfx.vol = (meta.set.vol ?? 85) / 100;
+    return true;
+  }
 
   function fnv1aHex(str) {
     let h = 0x811c9dc5;
@@ -24,6 +138,15 @@
       h = Math.imul(h, 0x01000193);
     }
     return (h >>> 0).toString(16).toUpperCase().padStart(8, '0');
+  }
+
+  function decodeBase64Json(b64) {
+    const clean = b64.trim();
+    try {
+      return JSON.parse(decodeURIComponent(escape(atob(clean))));
+    } catch (e) {
+      return JSON.parse(atob(clean));
+    }
   }
 
   function exportSaveCode() {
@@ -36,54 +159,56 @@
 
   function importSaveCode(raw) {
     try {
-      const parts = (raw || '').trim().split('-');
-      if (parts.length < 3 || parts[0] !== 'ND6') return false;
-      const hash = parts[1], b64 = parts.slice(2).join('-');
-      if (fnv1aHex(b64) !== hash.toUpperCase()) return false;
-      const parsed = JSON.parse(decodeURIComponent(escape(atob(b64))));
-      localStorage.setItem('neon_drift_v6_save', JSON.stringify(parsed));
-      loadSave();
+      const trimmed = (raw || '').trim();
+      if (!trimmed) return false;
+      const parts = trimmed.split('-');
+      const prefix = (parts[0] || '').toUpperCase();
+      if (!['ND6', 'ND5', 'ND1'].includes(prefix) || parts.length < 2) return false;
+
+      let b64 = '';
+      if (parts.length >= 3 && /^[0-9A-Fa-f]{8}$/.test(parts[1])) {
+        const hash = parts[1].toUpperCase();
+        b64 = parts.slice(2).join('-');
+        if (fnv1aHex(b64) !== hash) return false;
+      } else if (prefix === 'ND1' && parts.length === 2) {
+        b64 = parts[1];
+      } else {
+        return false;
+      }
+
+      const parsed = decodeBase64Json(b64);
+      if (!parsed || typeof parsed !== 'object') return false;
+      resetMetaDefaults();
+      applySaveObject(parsed);
+      save();
+      applyTouchScale();
       syncTitleUI();
       return true;
     } catch (e) { return false; }
   }
 
   function loadSave() {
+    let loadedFromKey = null;
     try {
-      for (const k of ['neon_drift_v6_save', 'neon_drift_v1_save', 'neon_drift_v5_save']) {
-        const raw = localStorage.getItem(k); if (!raw) continue;
-        const p = JSON.parse(raw);
-        meta.shards = p.shards ?? meta.shards;
-        meta.plasma = p.plasma ?? p.plasmaCore ?? 0; meta.arc = p.arc ?? p.arcCapacitor ?? 0;
-        meta.siege = p.siege ?? p.siegeCore ?? 0; meta.void = p.void ?? p.voidSaw ?? 0;
-        if (Array.isArray(p.unlocked || p.unlockedShips)) meta.unlocked = p.unlocked || p.unlockedShips;
-        if (p.selected || p.selectedShip) meta.selected = p.selected || p.selectedShip;
-        meta.captured = p.captured ?? p.capturedShip ?? null;
-        meta.abductionDone = !!(p.abductionDone || p.rescueCompletedOnce);
-        meta.rescueDone = !!(p.rescueDone || p.rescueCompletedOnce);
-        meta.raidUnlocked = !!p.raidUnlocked; meta.raidDone = !!p.raidDone;
-        meta.boss4Cleared = !!(p.boss4Cleared || (p.bossKinds && p.bossKinds.includes('LEVIATHAN')));
-        meta.diff = p.diff ?? 2; meta.highScore = p.highScore ?? 0;
-        meta.debugUnlocked = !!(p.debugUnlocked || p.debug);
-        if (Array.isArray(p.medals || p.unlockedAchievements)) meta.medals = p.medals || p.unlockedAchievements;
-        if (Array.isArray(p.bossKinds || p.defeatedBossKinds)) meta.bossKinds = p.bossKinds || p.defeatedBossKinds;
-        if (p.ships) Object.keys(SHIPS).forEach(id => {
-          if (p.ships[id]) {
-            meta.ships[id] = { ...meta.ships[id], ...p.ships[id] };
-            if (!SHIPS[id].lights.some(l => l.id === meta.ships[id].eqLight)) meta.ships[id].eqLight = SHIPS[id].lights[0].id;
-            if (!meta.ships[id].lights.includes(SHIPS[id].lights[0].id)) meta.ships[id].lights.push(SHIPS[id].lights[0].id);
-          }
-        });
-        if (p.set) meta.set = { ...meta.set, ...p.set, keys: { ...DEF_KEYS, ...(p.set.keys || {}) } };
-        break;
+      for (const k of [SAVE_KEY, 'neon_drift_v5_save', 'neon_drift_v1_save']) {
+        const raw = localStorage.getItem(k);
+        if (!raw) continue;
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+          resetMetaDefaults();
+          applySaveObject(parsed);
+          loadedFromKey = k;
+          break;
+        }
       }
     } catch (e) {}
-    if (!SHIPS[meta.selected]) meta.selected = 'VIPER';
+    if (!SHIPS[meta.selected] || !meta.unlocked.includes(meta.selected)) meta.selected = 'VIPER';
     sfx.vol = (meta.set.vol ?? 85) / 100;
+    if (loadedFromKey && loadedFromKey !== SAVE_KEY) save();
   }
 
   function save() {
-    try { localStorage.setItem('neon_drift_v6_save', JSON.stringify(meta)); } catch (e) {}
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify(meta)); } catch (e) {}
   }
 
   function applyTouchScale() {
@@ -118,25 +243,55 @@
 
   const reaperPurchasable = () => meta.unlocked.includes('REAPER') || meta.boss4Cleared || ['VIPER', 'TITAN', 'TEMPEST', 'PYRO'].every(s => meta.unlocked.includes(s));
 
+  let toastTimer = null;
   function showToast(msg) {
     const t = document.getElementById('toast');
     if (!t) return;
-    t.textContent = msg; t.classList.add('show');
-    setTimeout(() => t.classList.remove('show'), 3400);
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), 3400);
   }
 
   function unlockMedal(id) {
     if (meta.medals.includes(id)) return;
-    const m = MEDALS.find(x => x.id === id); if (!m) return;
-    meta.medals.push(id); meta.shards += m.s; save(); sfx.power();
+    const m = (window.MEDALS || []).find(x => x.id === id);
+    if (!m) return;
+    meta.medals.push(id);
+    meta.shards += m.s;
+    save();
+    sfx.power();
     showToast(`🏆 ${m.n} (+${m.s} ◈)`);
   }
 
   function tap(el, fn) {
-    if (!el) return; let last = 0;
-    const run = e => { const n = Date.now(); if (n - last < 200) return; last = n; sfx.init(); fn(e); };
+    if (!el) return;
+    let last = 0;
+    const run = e => {
+      const n = Date.now();
+      if (n - last < 200) return;
+      last = n;
+      sfx.init();
+      fn(e);
+    };
     el.addEventListener('click', run);
     el.addEventListener('touchend', e => { if (e.cancelable) e.preventDefault(); run(e); }, { passive: false });
+  }
+
+  function quickTap(el, fn) {
+    if (!el) return;
+    let lastTouch = 0;
+    el.addEventListener('touchend', e => {
+      if (e.cancelable) e.preventDefault();
+      lastTouch = Date.now();
+      sfx.init();
+      fn(e);
+    }, { passive: false });
+    el.addEventListener('click', e => {
+      if (Date.now() - lastTouch < 450) return;
+      sfx.init();
+      fn(e);
+    });
   }
 
   loadSave();
@@ -165,7 +320,7 @@
   function syncTitleUI() {
     if (meta.captured && meta.selected === meta.captured) meta.selected = meta.unlocked.find(s => s !== meta.captured) || 'VIPER';
     const lbl = document.getElementById('title-ship-label');
-    if (lbl) lbl.textContent = SHIPS[meta.selected].name;
+    if (lbl && SHIPS[meta.selected]) lbl.textContent = SHIPS[meta.selected].name;
     const devTitle = document.getElementById('btn-dev-title');
     if (devTitle) devTitle.classList.toggle('hidden', !meta.debugUnlocked);
     const dbgTop = document.getElementById('btn-dbg-top');
@@ -173,27 +328,78 @@
   }
   syncTitleUI();
 
-  let verTaps = 0, verTimer = null;
-  tap(document.getElementById('ver-trigger'), () => {
-    verTaps++; clearTimeout(verTimer); verTimer = setTimeout(() => verTaps = 0, 2200);
-    if (verTaps >= 7) { verTaps = 0; meta.debugUnlocked = true; save(); sfx.power(); syncTitleUI(); openDebug(); }
+  // Interactive Title Logo Flash + 5-Tap Party Strobe + Hidden Medal
+  let logoTaps = 0, logoTimer = null, logoPartyTimer = null;
+  const logoEl = document.getElementById('logo-trigger');
+  quickTap(logoEl, () => {
+    logoTaps++;
+    clearTimeout(logoTimer);
+    logoTimer = setTimeout(() => { logoTaps = 0; }, 3500);
+
+    if (sfx.logoBlip) sfx.logoBlip(logoTaps);
+    else sfx.power();
+
+    if (!logoEl.classList.contains('logo-party')) {
+      logoEl.classList.remove('logo-flash');
+      void logoEl.offsetWidth;
+      logoEl.classList.add('logo-flash');
+    }
+
+    if (logoTaps >= 5) {
+      logoTaps = 0;
+      clearTimeout(logoTimer);
+      logoEl.classList.remove('logo-flash', 'logo-party');
+      void logoEl.offsetWidth;
+      logoEl.classList.add('logo-party');
+      clearTimeout(logoPartyTimer);
+      logoPartyTimer = setTimeout(() => logoEl.classList.remove('logo-party'), 3000);
+      if (sfx.logoParty) sfx.logoParty();
+      unlockMedal('m_logo');
+    }
   });
 
-  const curBadges = () => `<span class="px-2.5 py-0.5 rounded-full border border-white/20 bg-white/5 text-purple-400">◈ ${meta.shards.toLocaleString()}</span>` +
-    Object.entries(RELICS).map(([k, r]) => `<span class="px-2.5 py-0.5 rounded-full border border-white/20 bg-white/5" style="color:${r.col}">${r.sym} ${meta[k] || 0}</span>`).join('');
+  // WorldBox-Style Version Jiggle + 7-Tap Debug Unlock + Hidden Medal
+  let verTaps = 0, verTimer = null;
+  const verEl = document.getElementById('ver-trigger');
+  quickTap(verEl, () => {
+    verTaps++;
+    clearTimeout(verTimer);
+    verTimer = setTimeout(() => { verTaps = 0; }, 2400);
+
+    verEl.classList.remove('wb-jiggle');
+    void verEl.offsetWidth;
+    verEl.classList.add('wb-jiggle');
+
+    if (sfx.verBoing) sfx.verBoing(verTaps);
+    else sfx.pew(false);
+
+    if (verTaps >= 7) {
+      verTaps = 0;
+      clearTimeout(verTimer);
+      meta.debugUnlocked = true;
+      unlockMedal('m_dbg');
+      save();
+      sfx.power();
+      syncTitleUI();
+      openDebug();
+    }
+  });
+
+  const curBadges = () => `<span class="px-2.5 py-0.5 rounded-full border border-purple-400/35 bg-purple-500/10 text-purple-300 shadow-[inset_0_1px_0_rgba(255,255,255,.1)]">◈ ${meta.shards.toLocaleString()}</span>` +
+    Object.entries(RELICS).map(([k, r]) => `<span class="px-2.5 py-0.5 rounded-full border border-white/15 bg-slate-900/80 shadow-[inset_0_1px_0_rgba(255,255,255,.08)]" style="color:${r.col}">${r.sym} ${meta[k] || 0}</span>`).join('');
 
   function handleLaunch() {
     const canRescue = !!(meta.captured && !meta.rescueDone), canRaid = !!(meta.raidUnlocked && !meta.raidDone);
     if (!canRescue && !canRaid) { if (ND.startGame) ND.startGame('PATROL'); return; }
     showModal(`<div class="card-m max-w-lg">
-      <div class="px-4 py-3 bg-slate-950 border-b border-white/10 flex justify-between items-center">
-        <span class="font-orb font-black text-cyan-400 text-base">🚀 SELECT OPERATION</span>
+      <div class="m-hdr flex justify-between items-center">
+        <span class="font-orb font-black text-cyan-400 text-base tracking-wider">SELECT OPERATION</span>
         <button type="button" class="abtn pk !w-auto px-3 py-1" data-act="close">✕ BACK</button>
       </div>
       <div class="m-bd">
         <div class="icard"><div><b class="font-orb text-cyan-300 text-sm">SECTOR PATROL</b><p class="text-xs text-slate-300 mt-1">Open 360° survival arena. Farm Warp Shards, upgrade your Armory, and battle all 6 Dreadnoughts.</p></div><button type="button" class="abtn eq" data-act="start" data-id="PATROL">LAUNCH SECTOR PATROL</button></div>
-        ${canRescue ? `<div class="icard border-pink-500/60"><div><b class="font-orb text-pink-400 text-sm">🚨 RESCUE GAUNTLET (ONE-TIME)</b><p class="text-xs text-slate-300 mt-1">Locked laser-wall room! Survive 4 ambush waves and defeat the Containment Warden to recover ${SHIPS[meta.captured].name}.</p></div><button type="button" class="abtn pk" data-act="start" data-id="RESCUE">LAUNCH RESCUE GAUNTLET</button></div>` : ''}
-        ${canRaid ? `<div class="icard border-amber-400/60"><div><b class="font-orb text-amber-300 text-sm">⚔️ BASE RAID ASSAULT (ONE-TIME)</b><p class="text-xs text-slate-300 mt-1">Offensive vertical trench assault! Smash defense turrets, laser gates, and the Citadel Overlord Core.</p></div><button type="button" class="abtn up" data-act="start" data-id="RAID">LAUNCH BASE RAID ASSAULT</button></div>` : ''}
+        ${canRescue ? `<div class="icard border-pink-500/60"><div><b class="font-orb text-pink-400 text-sm">[!] RESCUE GAUNTLET (ONE-TIME)</b><p class="text-xs text-slate-300 mt-1">Locked laser-wall room! Survive 4 ambush waves and defeat the Containment Warden to recover ${SHIPS[meta.captured].name}.</p></div><button type="button" class="abtn pk" data-act="start" data-id="RESCUE">LAUNCH RESCUE GAUNTLET</button></div>` : ''}
+        ${canRaid ? `<div class="icard border-amber-400/60"><div><b class="font-orb text-amber-300 text-sm">[!] BASE RAID ASSAULT (ONE-TIME)</b><p class="text-xs text-slate-300 mt-1">Offensive vertical trench assault! Smash defense turrets, laser gates, and the Citadel Overlord Core.</p></div><button type="button" class="abtn up" data-act="start" data-id="RAID">LAUNCH BASE RAID ASSAULT</button></div>` : ''}
       </div>
     </div>`);
   }
@@ -204,8 +410,8 @@
       const su = meta.ships[s.id], lObj = s.lights.find(x => x.id === su.eqLight) || s.lights[0];
       const reqTxt = [`${s.cost} ◈`, ...Object.entries(s.req).map(([rk, rv]) => `${rv} ${RELICS[rk].sym}`)].join(' + ');
       const canBuy = !own && rev && meta.shards >= s.cost && Object.entries(s.req).every(([rk, rv]) => (meta[rk] || 0) >= rv);
-      return `<div class="flex gap-3 py-3 px-1 border-b-2 border-slate-800 items-start">
-        <div class="w-[72px] h-[72px] border-2 border-slate-700 rounded-xl bg-slate-950 flex-shrink-0 flex items-center justify-center"><canvas width="72" height="72" data-portrait="${rev ? s.id : 'HIDDEN'}"></canvas></div>
+      return `<div class="flex gap-3 py-3 px-1.5 border-b border-slate-800/90 items-start">
+        <div class="w-[72px] h-[72px] border border-cyan-400/25 rounded-xl bg-slate-950/95 flex-shrink-0 flex items-center justify-center shadow-[inset_0_1px_8px_rgba(0,0,0,.85)]"><canvas width="72" height="72" data-portrait="${rev ? s.id : 'HIDDEN'}"></canvas></div>
         <div class="flex-1 min-w-0 flex flex-col gap-0.5">
           <div class="flex justify-between items-center gap-1.5 flex-wrap">
             <span class="font-orb font-extrabold text-sm" style="color:${rev ? s.col : '#64748b'}">${rev ? s.name : '???'}</span>
@@ -224,14 +430,14 @@
       </div>`;
     }).join('');
 
-    showModal(`<div class="card-m border-2 border-slate-700 bg-[#090f1f]">
+    showModal(`<div class="card-m border-2 border-slate-700/90">
       <div class="rivet-bar"><i class="rivet"></i><i class="rivet"></i><i class="rivet"></i><i class="rivet"></i><i class="rivet"></i></div>
-      <div class="font-orb font-black text-xl sm:text-2xl tracking-[7px] text-center py-2 px-3 text-slate-100 bg-[#0d1529] relative">
-        HANGAR <button type="button" class="absolute right-2.5 top-1/2 -translate-y-1/2 px-2.5 py-1 rounded border border-pink-500 bg-pink-500/15 text-pink-500 font-orb text-[11px] font-extrabold tracking-normal cursor-pointer" data-act="close">✕ BACK</button>
+      <div class="font-orb font-black text-xl sm:text-2xl tracking-[7px] text-center py-2 px-3 text-slate-100 bg-gradient-to-b from-[#111c36] to-[#0a1122] relative shadow-[inset_0_1px_0_rgba(255,255,255,.1)]">
+        HANGAR <button type="button" class="abtn pk !w-auto absolute right-2.5 top-1/2 -translate-y-1/2 px-2.5 py-1 tracking-normal" data-act="close">✕ BACK</button>
       </div>
       <div class="rivet-bar"><i class="rivet"></i><i class="rivet"></i><i class="rivet"></i><i class="rivet"></i><i class="rivet"></i></div>
-      <div class="flex flex-wrap gap-1.5 justify-center py-1.5 px-2.5 bg-slate-950 border-b border-slate-800 font-orb text-[11px] font-bold">${curBadges()}</div>
-      <div class="font-orb font-extrabold text-sm tracking-[6px] text-center py-1 text-sky-400 border-b-2 border-slate-800 bg-[#0a1122]">SHIPS</div>
+      <div class="flex flex-wrap gap-1.5 justify-center py-1.5 px-2.5 bg-slate-950/90 border-b border-slate-800 font-orb text-[11px] font-bold">${curBadges()}</div>
+      <div class="font-orb font-extrabold text-xs tracking-[6px] text-center py-1 text-sky-400 border-b border-slate-800 bg-[#080e1d]">STARFIGHTER BAYS</div>
       <div class="m-bd">${rows}</div>
     </div>`);
 
@@ -265,8 +471,8 @@
     }).join('');
 
     showModal(`<div class="card-m">
-      <div class="px-4 py-3 bg-slate-950 border-b border-white/10 flex justify-between items-center flex-wrap gap-2">
-        <span class="font-orb font-black text-sm sm:text-base" style="color:${s.col}">${s.name} // ENGINEERING</span>
+      <div class="m-hdr flex justify-between items-center flex-wrap gap-2">
+        <span class="font-orb font-black text-sm sm:text-base tracking-wider" style="color:${s.col}">${s.name} // ENGINEERING</span>
         <div class="flex gap-1.5 flex-wrap font-orb text-xs font-bold">${curBadges()}</div>
       </div>
       <div class="m-bd">
@@ -275,7 +481,7 @@
         <div class="font-orb text-xs text-cyan-400 border-l-2 border-cyan-400 pl-2">SELECTABLE LIGHT ABILITY LOADOUT</div>
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">${lightCards}</div>
       </div>
-      <div class="p-3 bg-slate-950 border-t border-white/10 flex justify-center"><button type="button" class="pbtn" data-act="open-hangar">← BACK TO HANGAR</button></div>
+      <div class="m-ftr flex justify-center"><button type="button" class="pbtn" data-act="open-hangar">← BACK TO HANGAR</button></div>
     </div>`);
   }
 
@@ -297,12 +503,12 @@
     }).join('');
 
     showModal(`<div class="card-m border-amber-400/60">
-      <div class="px-4 py-3 bg-slate-950 border-b border-white/10 flex justify-between items-center flex-wrap gap-2">
-        <span class="font-orb font-black text-amber-400 text-sm sm:text-base">⚙️ ${s.name} ARMORY</span>
+      <div class="m-hdr flex justify-between items-center flex-wrap gap-2">
+        <span class="font-orb font-black text-amber-400 text-sm sm:text-base tracking-wider">${s.name} // ARMORY</span>
         <div class="flex items-center gap-2.5 flex-wrap">
           <div class="flex gap-1">${pips}</div>
-          <span class="px-2.5 py-0.5 rounded-full border border-emerald-400/40 text-emerald-400 font-orb text-xs font-bold">CR ${(ND.credits || 0).toLocaleString()}</span>
-          ${meta.debugUnlocked ? `<button type="button" class="abtn pk !w-auto px-2.5 py-1" data-act="open-dbg">🛠️ DBG</button>` : ''}
+          <span class="px-2.5 py-0.5 rounded-full border border-emerald-400/40 bg-emerald-500/10 text-emerald-400 font-orb text-xs font-bold">CR ${(ND.credits || 0).toLocaleString()}</span>
+          ${meta.debugUnlocked ? `<button type="button" class="abtn pk !w-auto px-2.5 py-1" data-act="open-dbg">DEV</button>` : ''}
         </div>
       </div>
       <div class="m-bd">
@@ -311,7 +517,7 @@
         <div class="font-orb text-xs text-amber-400 border-l-2 border-amber-400 pl-2 mt-1">SECTION 2 — SHIP MODS</div>
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">${modHtml}</div>
       </div>
-      <div class="p-3 bg-slate-950 border-t border-white/10 flex justify-center gap-2.5 flex-wrap">
+      <div class="m-ftr flex justify-center gap-2.5 flex-wrap">
         <button type="button" class="pbtn ext" data-act="open-ext">EXTRACT & BANK RUN</button>
         <button type="button" class="pbtn" data-act="close">RESUME FLIGHT</button>
       </div>
@@ -319,13 +525,13 @@
   }
 
   function openExtractConfirm() {
-    showModal(`<div class="card-m max-w-md border-emerald-400">
-      <div class="px-4 py-3 bg-slate-950 border-b border-white/10"><span class="font-orb font-black text-emerald-400 text-base">🛸 EXTRACTION TELEMETRY</span></div>
+    showModal(`<div class="card-m max-w-md border-emerald-400/70">
+      <div class="m-hdr"><span class="font-orb font-black text-emerald-400 text-base tracking-wider">EXTRACTION TELEMETRY</span></div>
       <div class="m-bd text-center">
         <p class="text-xs text-slate-300">Confirm warp extraction to Hangar? Collected Warp Shards and Boss Relics are permanently banked.</p>
         <div class="icard items-center"><b class="font-orb text-cyan-300 text-lg">${(ND.score || 0).toLocaleString()} PTS</b><span class="font-orb text-purple-400 text-xs">+${ND.runShards || 0} ◈ BANKED</span></div>
       </div>
-      <div class="p-3 bg-slate-950 border-t border-white/10 flex justify-center gap-2.5">
+      <div class="m-ftr flex justify-center gap-2.5">
         <button type="button" class="abtn cy !w-auto px-4" data-act="open-arm">KEEP FLYING</button>
         <button type="button" class="pbtn ext" data-act="do-ext">CONFIRM & BANK</button>
       </div>
@@ -335,16 +541,16 @@
   function openDebug() {
     const eTypes = [['SCOUT','Scout'],['GATLING','Gatling'],['SEEKER','Seeker'],['AEGIS','Aegis'],['SENTINEL','Sentinel'],['KAMI','Kamikaze'],['SNIPER','Sniper'],['MORTAR','Mortar'],['BEAMC','Beam Cruiser'],['RAVAGER','Ravager']];
     const shipToggles = Object.values(SHIPS).map(s => `<button type="button" class="abtn ${meta.unlocked.includes(s.id) ? 'eq' : 'pk'}" data-act="dbg-ship" data-id="${s.id}">${s.id}: ${meta.unlocked.includes(s.id) ? 'OWNED' : 'LOCKED'}</button>`).join('');
-    showModal(`<div class="card-m border-pink-500">
-      <div class="px-4 py-3 bg-slate-950 border-b border-white/10 flex justify-between items-center">
-        <span class="font-orb font-black text-pink-500 text-sm sm:text-base">🛠️ DEVELOPER DEBUG CONSOLE (v6.3.14)</span>
+    showModal(`<div class="card-m border-pink-500/80">
+      <div class="m-hdr flex justify-between items-center">
+        <span class="font-orb font-black text-pink-500 text-sm sm:text-base tracking-wider">DEVELOPER DEBUG CONSOLE (v6.4.0)</span>
         <button type="button" class="abtn pk !w-auto px-3 py-1" data-act="close">✕ CLOSE</button>
       </div>
       <div class="m-bd">
         <div class="font-orb text-xs text-cyan-400 border-l-2 border-cyan-400 pl-2">1. LIVE COMBAT CHEATS</div>
         <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
-          <button type="button" class="abtn" data-act="dbg-heal">❤️ FULL HEAL + 3x SHIELD</button>
-          <button type="button" class="abtn up" data-act="dbg-maxarm">⚡ MAX IN-RUN ARMORY</button>
+          <button type="button" class="abtn" data-act="dbg-heal">FULL HEAL + 3x SHIELD</button>
+          <button type="button" class="abtn up" data-act="dbg-maxarm">MAX IN-RUN ARMORY</button>
           <button type="button" class="abtn ${ND.dbg.god ? 'eq' : ''}" data-act="dbg-god">GOD MODE: ${ND.dbg.god ? 'ON' : 'OFF'}</button>
           <button type="button" class="abtn ${ND.dbg.zeroCd ? 'eq' : ''}" data-act="dbg-cd">ZERO COOLDOWNS: ${ND.dbg.zeroCd ? 'ON' : 'OFF'}</button>
           <button type="button" class="abtn ${ND.dbg.superDps ? 'eq' : ''}" data-act="dbg-dps">10x SUPER DPS: ${ND.dbg.superDps ? 'ON' : 'OFF'}</button>
@@ -362,8 +568,10 @@
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
           ${eTypes.map(([k, n]) => `<button type="button" class="abtn cy" data-act="dbg-se" data-id="${k}">+ ${n}</button>`).join('')}
           ${BOSS_DEFS.map((b, i) => `<button type="button" class="abtn pk" data-act="dbg-sb" data-id="${i}">BOSS ${i + 1}: ${b.kind}</button>`).join('')}
+          <button type="button" class="abtn pk" data-act="dbg-sb" data-id="WARDEN">STORY: WARDEN</button>
+          <button type="button" class="abtn pk" data-act="dbg-sb" data-id="OVERLORD">STORY: OVERLORD</button>
           <button type="button" class="abtn pk" data-act="dbg-allb">SPAWN ALL 6 BOSSES</button>
-          <button type="button" class="abtn up" data-act="dbg-clr">💥 CLEAR ARENA</button>
+          <button type="button" class="abtn up" data-act="dbg-clr">CLEAR ARENA</button>
         </div>
         <div class="font-orb text-xs text-cyan-400 border-l-2 border-cyan-400 pl-2">4. STORY MISSION TRIGGERS & RESETS</div>
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
@@ -380,9 +588,10 @@
       const got = meta.medals.includes(m.id), hide = m.secret && !got;
       return `<div class="icard ${got ? 'on' : ''}"><div><div class="flex justify-between"><b class="font-orb text-xs" style="color:${got ? '#00f59b' : (hide ? '#ff007f' : '#f8fafc')}">${hide ? '??? CLASSIFIED' : m.n}</b><span class="text-[10px] font-orb text-amber-300">${got ? '✓ UNLOCKED' : `+${m.s} ◈`}</span></div><p class="text-xs text-slate-400 mt-1">${hide ? 'Complete a classified objective to decrypt.' : m.d}</p></div></div>`;
     }).join('');
+    const gotCount = MEDALS.filter(m => meta.medals.includes(m.id)).length;
     showModal(`<div class="card-m">
-      <div class="px-4 py-3 bg-slate-950 border-b border-white/10 flex justify-between items-center">
-        <span class="font-orb font-black text-amber-400 text-base">🏆 SERVICE MEDALS (${meta.medals.length}/${MEDALS.length})</span>
+      <div class="m-hdr flex justify-between items-center">
+        <span class="font-orb font-black text-amber-400 text-base tracking-wider">🏆 SERVICE MEDALS (${gotCount}/${MEDALS.length})</span>
         <button type="button" class="abtn pk !w-auto px-3 py-1" data-act="close">✕ BACK</button>
       </div>
       <div class="m-bd"><div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">${cards}</div></div>
@@ -393,8 +602,8 @@
     const kNames = { up: 'Thrust Up', down: 'Thrust Down', left: 'Thrust Left', right: 'Thrust Right', fire: 'Fire / Slash', dash: 'Phase Dash', skill: 'Light Ability', ult: 'Heavy Ability', shop: 'Open Armory' };
     const kRows = Object.entries(kNames).map(([act, lbl]) => `<button type="button" class="abtn cy" data-act="rebind" data-id="${act}">${lbl}: ${ND.rebindKey === act ? 'PRESS KEY...' : meta.set.keys[act]}</button>`).join('');
     showModal(`<div class="card-m max-w-2xl">
-      <div class="px-4 py-3 bg-slate-950 border-b border-white/10 flex justify-between items-center">
-        <span class="font-orb font-black text-cyan-400 text-base">🎛️ SETTINGS & CONTROLS</span>
+      <div class="m-hdr flex justify-between items-center">
+        <span class="font-orb font-black text-cyan-400 text-base tracking-wider">SETTINGS & CONTROLS</span>
         <button type="button" class="abtn pk !w-auto px-3 py-1" data-act="close">✕ SAVE</button>
       </div>
       <div class="m-bd">
@@ -415,8 +624,8 @@
         <div class="font-orb text-xs text-amber-400 border-l-2 border-amber-400 pl-2">FNV-1A SAVE CODES (BACKUP / TRANSFER)</div>
         <div class="flex gap-2 flex-col sm:flex-row">
           <input type="text" id="save-code-in" placeholder="Paste ND6-... save code here" class="flex-1 px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-cyan-200 select-text" style="user-select:text;-webkit-user-select:text">
-          <button type="button" class="abtn eq !w-auto px-3" data-act="save-exp">📋 COPY CODE</button>
-          <button type="button" class="abtn up !w-auto px-3" data-act="save-imp">📥 LOAD CODE</button>
+          <button type="button" class="abtn eq !w-auto px-3" data-act="save-exp">COPY CODE</button>
+          <button type="button" class="abtn up !w-auto px-3" data-act="save-imp">LOAD CODE</button>
         </div>
         <div class="font-orb text-xs text-pink-500 border-l-2 border-pink-500 pl-2">TWO-STEP SAVE DATA RESET</div>
         <button type="button" class="abtn pk" data-act="wipe-arm">STEP 1: ARM SAVE WIPE</button>
@@ -433,7 +642,7 @@
     document.getElementById('h-cr').textContent = (ND.credits || 0).toLocaleString();
     document.getElementById('h-sh').textContent = meta.shards.toLocaleString();
     document.getElementById('h-mult').textContent = `${(ND.combo || 1).toFixed(1)}x`;
-    document.getElementById('h-pow').textContent = player.shields > 0 ? `🛡️ SHIELD (${player.shields}/3)` : (player.pow || '');
+    document.getElementById('h-pow').textContent = player.shields > 0 ? `SHIELD [${player.shields}/3]` : (player.pow || '');
     let pHtml = '';
     for (let i = 0; i < player.maxHp; i++) pHtml += `<i class="pip ${i >= player.hp ? 'lost' : (player.hp <= 3 ? 'crit' : '')}"></i>`;
     document.getElementById('h-pips').innerHTML = pHtml;
@@ -479,7 +688,7 @@
       const lv = ND.runUpg[u.k] || 0, cost = u.p[lv];
       if (u && ND.credits >= cost) {
         ND.credits -= cost; ND.runUpg[u.k] = lv + 1;
-        if (u.k === 'plating') { player.maxHp += 1; player.hp = Math.min(player.maxHp, player.hp + 1); }
+        if (u.k === 'plating') { player.maxHp += 1; player.hp = Math.min(player.maxHp, player.hp + 2); }
         if (ND.giveShards) ND.giveShards(1.5);
         if (all.every(d => (ND.runUpg[d.k] || 0) >= d.p.length)) unlockMedal('m_arm');
         sfx.power(); updateHUD(); openArmory();
@@ -516,7 +725,7 @@
       else meta.unlocked.push(id);
       save(); openDebug();
     } else if (act === 'dbg-se') { if (player && ND.spawnEnemy) { closeModal(); ND.spawnEnemy(id); } }
-    else if (act === 'dbg-sb') { if (player && ND.spawnBoss) { closeModal(); ND.spawnBoss(+id); } }
+    else if (act === 'dbg-sb') { if (player && ND.spawnBoss) { closeModal(); ND.spawnBoss(isNaN(+id) ? id : +id); } }
     else if (act === 'dbg-allb') { if (player && ND.spawnBoss) { closeModal(); for (let i = 0; i < 6; i++) ND.spawnBoss(i); } }
     else if (act === 'dbg-clr') {
       if (ND.enemies) ND.enemies.length = 0;
@@ -549,7 +758,12 @@
     if (t.id === 's-diff') { meta.diff = +t.value; const el = document.getElementById('dlbl'); if (el) el.textContent = D_MAP[meta.diff]; save(); }
     else if (t.id === 's-vol') { meta.set.vol = +t.value; sfx.vol = meta.set.vol / 100; const el = document.getElementById('vlbl'); if (el) el.textContent = meta.set.vol; save(); }
     else if (t.id === 's-tsc') { meta.set.tScale = +t.value; applyTouchScale(); const el = document.getElementById('tlbl'); if (el) el.textContent = meta.set.tScale; save(); }
-    else if (t.id === 'wipe-2' && +t.value >= 96) { try { localStorage.clear(); } catch (err) {} location.reload(); }
+    else if (t.id === 'wipe-2' && +t.value >= 96) {
+      try {
+        ['neon_drift_v6_save', 'neon_drift_v5_save', 'neon_drift_v1_save'].forEach(k => localStorage.removeItem(k));
+      } catch (err) {}
+      location.reload();
+    }
   });
 
   // 3. Bind Title, HUD & Touch Action Buttons

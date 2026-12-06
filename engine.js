@@ -1,4 +1,4 @@
-// NEON DRIFT v6.3.14 — Core Simulation, Physics, Combat & Render Engine (engine.js)
+// NEON DRIFT v6.4.0 — Core Simulation, Physics, Combat & Render Engine (engine.js)
 (() => {
   const ND = window.ND = window.ND || {};
   const meta = ND.meta;
@@ -33,7 +33,10 @@
   const stars = Array.from({ length: 85 }, () => ({ x: Math.random() * 2400, y: Math.random() * 2400, s: Math.random() < 0.3 ? 3 : 2, p: 0.2 + Math.random() * 0.45 }));
 
   function resize() {
-    vw = window.innerWidth; vh = window.innerHeight;
+    const vv = window.visualViewport;
+    vw = Math.round(vv ? vv.width : window.innerWidth) || window.innerWidth;
+    vh = Math.round(vv ? vv.height : window.innerHeight) || window.innerHeight;
+    document.documentElement.style.setProperty('--app-h', vh + 'px');
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = vw * dpr; canvas.height = vh * dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.imageSmoothingEnabled = false;
@@ -42,9 +45,19 @@
     if (ND.mode === 'RESCUE' && ND.player) {
       const hw = Math.min(vw * 0.44, 380), hh = Math.min(vh * 0.35, 265);
       arena.x1 = cam.x - hw; arena.x2 = cam.x + hw; arena.y1 = cam.y - hh; arena.y2 = cam.y + hh;
+    } else if (ND.mode === 'RAID' && ND.player) {
+      const hw = Math.min(vw * 0.45, 420);
+      arena.x1 = cam.x - hw; arena.x2 = cam.x + hw;
     }
   }
-  window.addEventListener('resize', resize); resize();
+  window.addEventListener('resize', resize);
+  window.addEventListener('orientationchange', resize);
+  window.addEventListener('fullscreenchange', resize);
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', resize);
+    window.visualViewport.addEventListener('scroll', resize);
+  }
+  resize();
 
   const wrap = (v, m) => ((v % m) + m) % m;
   function delta(x1, y1, x2, y2) {
@@ -140,6 +153,8 @@
 
   function startGame(startMode) {
     ND.mode = startMode;
+    window.scrollTo(0, 0);
+    resize();
     const s = SHIPS[meta.selected], su = meta.ships[s.id], maxHp = s.hp + (su.hull || 0);
     ND.runUpg = {};
     ND.player = {
@@ -178,12 +193,14 @@
     ND.state = 'PLAYING';
     ND.lastT = performance.now();
     ND.updateHUD();
+    setTimeout(() => { window.scrollTo(0, 0); resize(); }, 120);
+    setTimeout(() => { window.scrollTo(0, 0); resize(); }, 450);
   }
 
   function queueGauntletWave(wNum) {
     const lists = { 1: ['SCOUT', 'AEGIS', 'SCOUT', 'KAMI'], 2: ['AEGIS', 'GATLING', 'SNIPER', 'SEEKER', 'KAMI'], 3: ['SENTINEL', 'MORTAR', 'BEAMC', 'AEGIS'], 4: ['SNIPER', 'AEGIS'] };
     (lists[wNum] || []).forEach(t => beacons.push({ x: arena.x1 + 48 + Math.random() * (arena.x2 - arena.x1 - 96), y: arena.y1 + 65 + Math.random() * (arena.y2 - arena.y1 - 110), t: 1.25, max: 1.25, type: t }));
-    if (wNum === 4) spawnBoss(2, true);
+    if (wNum === 4) spawnBoss('WARDEN', true);
   }
 
   const getDmgMult = () => SHIPS[ND.player.id].dmg * (1 + (meta.ships[ND.player.id].dmg || 0) * 0.18) * (ND.player.execT > 0 ? 1.75 : 1) * (ND.dbg.superDps ? 10 : 1);
@@ -286,10 +303,10 @@
         const sa = player.ang + (player.shotN % 8 === 0 ? 0.32 : -0.32);
         ND.pBullets.push({ x: player.x, y: player.y, vx: Math.cos(sa) * 450 * scale, vy: Math.sin(sa) * 450 * scale, r: 5 * scale, dmg: 3.8 * dmgScale, col: '#ff007f', seek: true, exp: 58 * scale, life: 2.4 });
       }
-      const cnt = 2 + uSplit + tri;
+      const cnt = 1 + uSplit + tri;
       for (let i = 0; i < cnt; i++) {
         const a = player.ang + (i - (cnt - 1) / 2) * 0.085;
-        ND.pBullets.push({ x: player.x, y: player.y, vx: Math.cos(a) * 820 * scale, vy: Math.sin(a) * 820 * scale, r: 3.4 * scale, dmg: 0.82 * dmgScale, col: player.pow === 'EXPLOSIVE' ? '#ff5400' : '#00f3ff', pierce: runUpg.m_pierce ? 1 : 0, chainMod: !!runUpg.m_chain, exp: player.pow === 'EXPLOSIVE' ? 68 * scale : 0, life: 1.05 });
+        ND.pBullets.push({ x: player.x, y: player.y, vx: Math.cos(a) * 820 * scale, vy: Math.sin(a) * 820 * scale, r: 3.4 * scale, dmg: 1.35 * dmgScale, col: player.pow === 'EXPLOSIVE' ? '#ff5400' : '#00f3ff', pierce: runUpg.m_pierce ? 1 : 0, chainMod: !!runUpg.m_chain, exp: player.pow === 'EXPLOSIVE' ? 68 * scale : 0, life: 1.05 });
       }
       sfx.pew(false); return;
     }
@@ -381,12 +398,18 @@
     let t = forceType;
     if (!t) {
       const r = Math.random();
-      if (ND.mode === 'RAID' && r < 0.30) t = 'TURRET';
-      else if (ND.wave >= 5 && r < 0.06) t = 'RAVAGER'; else if (ND.wave >= 4 && r < 0.15) t = 'BEAMC';
-      else if (ND.wave >= 4 && r < 0.25) t = 'MORTAR'; else if (ND.wave >= 3 && r < 0.36) t = 'SNIPER';
-      else if (ND.wave >= 3 && r < 0.46) t = 'SENTINEL'; else if (ND.wave >= 2 && r < 0.55) t = 'SEEKER';
-      else if (ND.wave >= 2 && r < 0.64) t = 'GATLING'; else if (ND.wave >= 2 && r < 0.73) t = 'KAMI';
-      else if (r < 0.87) t = Math.random() < 0.42 ? 'AEGIS' : 'SCOUT'; else t = 'ROCK';
+      if (ND.mode !== 'RAID' && r >= 0.80) t = 'ROCK';
+      else if (ND.mode === 'RAID' && r < 0.30) t = 'TURRET';
+      else if (ND.mode === 'RAID' && r >= 0.88) t = 'ROCK';
+      else if (ND.wave >= 5 && r < 0.055) t = 'RAVAGER';
+      else if (ND.wave >= 4 && r < 0.14) t = 'BEAMC';
+      else if (ND.wave >= 4 && r < 0.23) t = 'MORTAR';
+      else if (ND.wave >= 3 && r < 0.33) t = 'SNIPER';
+      else if (ND.wave >= 3 && r < 0.42) t = 'SENTINEL';
+      else if (ND.wave >= 2 && r < 0.51) t = 'SEEKER';
+      else if (ND.wave >= 2 && r < 0.59) t = 'GATLING';
+      else if (ND.wave >= 2 && r < 0.67) t = 'KAMI';
+      else t = Math.random() < 0.42 ? 'AEGIS' : 'SCOUT';
     }
     const hpM = 1 + (ND.wave - 1) * 0.22;
     if (t === 'ROCK') {
@@ -411,31 +434,48 @@
     ND.enemies.push({ type: t, spr: defs.spr, x, y, vx: 0, vy: 0, ang: Math.PI / 2, r: defs.r * scale, hp: defs.hp * hpM, maxHp: defs.hp * hpM, sh: defs.sh || 0, spd: defs.spd * scale, col: defs.col, pts: defs.pts, cr: defs.cr, cd: 1.4 + Math.random(), sub: 0, lockT: 0, beamT: 0 });
   }
 
-  function spawnBoss(idx = 0, isStory = false) {
+  function spawnBoss(idxOrKind = 0, isStory = false) {
     const player = ND.player;
     if (!player) return;
-    let kind, name, col, relic, maxHp, bx, by;
-    if (isStory && ND.mode === 'RESCUE') {
-      kind = 'WARDEN'; name = 'CONTAINMENT WARDEN'; col = '#ff007f'; relic = 'void'; maxHp = 680;
-      bx = (arena.x1 + arena.x2) * 0.5; by = arena.y1 + 88;
-    } else if (isStory && ND.mode === 'RAID') {
-      kind = 'OVERLORD'; name = 'CITADEL OVERLORD CORE'; col = '#ffbe0b'; relic = 'siege'; maxHp = 1180;
-      bx = (arena.x1 + arena.x2) * 0.5; by = player.y - vh * 0.44;
+    let kind, name, col, relic, maxHp, bx, by, pts = 6000;
+    const patrolPos = () => {
+      const a = Math.random() * Math.PI * 2, dist = 430 * scale;
+      return {
+        x: ND.mode === 'PATROL' ? wrap(player.x + Math.cos(a) * dist, ww) : (arena.x1 + arena.x2) * 0.5,
+        y: ND.mode === 'PATROL' ? wrap(player.y + Math.sin(a) * dist, wh) : (ND.mode === 'RESCUE' ? arena.y1 + 88 : player.y - 240 * scale)
+      };
+    };
+
+    if (idxOrKind === 'WARDEN' || (isStory && ND.mode === 'RESCUE')) {
+      kind = 'WARDEN'; name = 'CONTAINMENT WARDEN'; col = '#ff007f'; relic = 'void'; maxHp = 680; pts = 7500;
+      if (isStory && ND.mode === 'RESCUE') {
+        bx = (arena.x1 + arena.x2) * 0.5; by = arena.y1 + 88;
+      } else {
+        const p = patrolPos(); bx = p.x; by = p.y;
+      }
+    } else if (idxOrKind === 'OVERLORD' || (isStory && ND.mode === 'RAID')) {
+      kind = 'OVERLORD'; name = 'CITADEL OVERLORD CORE'; col = '#ffbe0b'; relic = 'siege'; maxHp = 1180; pts = 9500;
+      if (isStory && ND.mode === 'RAID') {
+        bx = (arena.x1 + arena.x2) * 0.5; by = player.y - vh * 0.44;
+      } else {
+        const p = patrolPos(); bx = p.x; by = p.y;
+      }
     } else {
-      const def = BOSS_DEFS[idx % BOSS_DEFS.length];
-      const cycle = Math.floor(idx / BOSS_DEFS.length);
+      const numIdx = typeof idxOrKind === 'number' ? idxOrKind : Math.max(0, BOSS_DEFS.findIndex(d => d.kind === idxOrKind));
+      const def = BOSS_DEFS[numIdx % BOSS_DEFS.length];
+      const cycle = Math.floor(numIdx / BOSS_DEFS.length);
       kind = def.kind; name = def.name; col = def.col; relic = def.relic;
       maxHp = Math.round(def.hp * (1 + cycle * 0.45));
-      const a = Math.random() * Math.PI * 2, dist = 430 * scale;
-      bx = ND.mode === 'PATROL' ? wrap(player.x + Math.cos(a) * dist, ww) : (arena.x1 + arena.x2) * 0.5;
-      by = ND.mode === 'PATROL' ? wrap(player.y + Math.sin(a) * dist, wh) : player.y - 240 * scale;
+      pts = 5000 + (numIdx % 6) * 1000;
+      const p = patrolPos(); bx = p.x; by = p.y;
     }
     const shAmt = (kind === 'OBSIDIAN' || kind === 'BASTION' || kind === 'OVERLORD') ? Math.round(maxHp * 0.25) : 0;
     ND.bosses.push({
       isBoss: true, isStory: !!isStory, kind, name, spr: SPR[kind] || SPR.GOLIATH, col, relic,
       x: bx, y: by, vx: 0, vy: 0, ang: Math.PI / 2, r: 42 * scale,
-      hp: maxHp, maxHp, sh: shAmt, pts: 5000 + (idx % 6) * 1000, cr: 320,
-      moveCd: 2.0, ramT: 0, beamT: 0, beamAng: 0, lungeLeft: 0, stun: 0, dying: 0, nodes: []
+      hp: maxHp, maxHp, sh: shAmt, pts, cr: 320,
+      moveCd: 2.0, ramT: 0, beamT: 0, beamAng: 0, lungeLeft: 0, stun: 0, dying: 0, nodes: [],
+      atkStep: 0, snipeLockT: 0, snipeL: 0, snipeR: 0
     });
     sfx.boom(true); shake = 14;
     ND.updateHUD();
@@ -479,7 +519,7 @@
     if (e.kind === 'TESLA_CORE' && flags.zap) { e.stun = 2.6; dmg *= 1.85; }
     if (e.kind === 'BASTION' && flags.exp) dmg *= 1.85;
     e.hp -= dmg;
-    if (e.hp <= 0) { if (e.isBoss || e.type === 'RAVAGER') { e.dying = 1.75; e.hp = 0; } else killEntity(e); }
+    if (e.hp <= 0) { if (e.isBoss || e.type === 'RAVAGER') { e.dying = 1.75; e.hp = 0; e.snipeLockT = 0; } else killEntity(e); }
   }
 
   function killEntity(e) {
@@ -521,7 +561,7 @@
     document.getElementById('touch').classList.remove('on'); document.getElementById('title-screen').classList.remove('hidden');
     ND.syncTitleUI();
     ND.showModal(`<div class="card-m max-w-md">
-      <div class="px-4 py-3 bg-slate-950 border-b border-white/10"><span class="font-orb font-black text-base" style="color:${extracted ? '#00f59b' : '#ff007f'}">${extracted ? '🛸 EXTRACTION COMPLETE' : '💥 HULL DESTROYED'}</span></div>
+      <div class="px-4 py-3 bg-slate-950 border-b border-white/10"><span class="font-orb font-black text-base" style="color:${extracted ? '#00f59b' : '#ff007f'}">${extracted ? 'EXTRACTION COMPLETE' : 'HULL DESTROYED'}</span></div>
       <div class="m-bd text-center"><div class="icard items-center"><b class="font-orb text-base">SCORE: ${ND.score.toLocaleString()}</b><span class="text-amber-300 font-orb text-xs">HIGH SCORE: ${meta.highScore.toLocaleString()}</span><span class="text-purple-400 font-orb text-xs">SHARDS BANKED: +${ND.runShards} ◈</span></div></div>
       <div class="p-3 bg-slate-950 border-t border-white/10 flex justify-center"><button type="button" class="pbtn" data-act="close">RETURN TO TITLE</button></div>
     </div>`);
@@ -624,7 +664,7 @@
       player.x = Math.max(arena.x1 + 24, Math.min(arena.x2 - 24, player.x + player.vx * dt)); player.y += player.vy * dt;
       cam.x = (arena.x1 + arena.x2) / 2; cam.y = player.y - vh * 0.16;
       if (arena.raidDist >= arena.nextGate && !arena.bossSpawned) { arena.nextGate += 540; const gapX = arena.x1 + 90 + Math.random() * (arena.x2 - arena.x1 - 180); barriers.push({ y: player.y - vh * 0.7, gx1: gapX - 55, gx2: gapX + 55 }); }
-      if (arena.raidDist > 2600 && !arena.bossSpawned) { arena.bossSpawned = true; spawnBoss(5, true); }
+      if (arena.raidDist > 2600 && !arena.bossSpawned) { arena.bossSpawned = true; spawnBoss('OVERLORD', true); }
     } else if (ND.mode === 'RESCUE') {
       player.x = Math.max(arena.x1 + 22, Math.min(arena.x2 - 22, player.x + player.vx * dt)); player.y = Math.max(arena.y1 + 22, Math.min(arena.y2 - 22, player.y + player.vy * dt));
       cam.x = (arena.x1 + arena.x2) / 2; cam.y = (arena.y1 + arena.y2) / 2;
@@ -657,7 +697,7 @@
     if (ND.mode === 'RESCUE' && beacons.length === 0 && ND.enemies.length === 0 && ND.bosses.length === 0 && arena.gWave < 4) { arena.gWave++; queueGauntletWave(arena.gWave); }
     if (ND.mode !== 'RESCUE') {
       const diffM = [1, 0.75, 1.0, 1.30][meta.diff] || 1, lateM = bossCount >= 1 ? 1.5 : 1.0, bThrot = ND.bosses.length > 0 ? 0.28 : 1.0;
-      if (ND.enemies.length < (ND.bosses.length ? 6 : 25) && Math.random() < dt * diffM * lateM * bThrot * 1.15) spawnEnemy();
+      if (ND.enemies.length < (ND.bosses.length ? 6 : 20) && Math.random() < dt * diffM * lateM * bThrot * 0.94) spawnEnemy();
     }
 
     for (let i = ND.pBullets.length - 1; i >= 0; i--) {
@@ -668,6 +708,16 @@
         if (tgt) { const cur = Math.atan2(b.vy, b.vx), sp = Math.hypot(b.vx, b.vy), na = cur + Math.max(-6.2 * dt, Math.min(6.2 * dt, angDiff(cur, Math.atan2(tgt.dy, tgt.dx)))); b.vx = Math.cos(na) * sp; b.vy = Math.sin(na) * sp; }
       }
       b.x = ND.mode === 'PATROL' ? wrap(b.x + b.vx * dt, ww) : b.x + b.vx * dt; b.y = ND.mode === 'PATROL' ? wrap(b.y + b.vy * dt, wh) : b.y + b.vy * dt; b.life -= dt;
+
+      if ((b.seek || b.nukeProj) && ND.parts.length < 220 && Math.random() < 26 * dt) {
+        const ma = Math.atan2(b.vy, b.vx), tx = b.x - Math.cos(ma) * (b.r + 5), ty = b.y - Math.sin(ma) * (b.r + 5);
+        ND.parts.push({
+          x: tx + (Math.random() - 0.5) * 4, y: ty + (Math.random() - 0.5) * 4,
+          vx: -b.vx * 0.14 + (Math.random() - 0.5) * 26, vy: -b.vy * 0.14 + (Math.random() - 0.5) * 26,
+          col: Math.random() < 0.45 ? (b.nukeProj ? '#ffbe0b' : b.col) : '#64748b',
+          sz: b.nukeProj ? 4.5 : 3, life: 0.25, max: 0.25
+        });
+      }
 
       const spawnImpact = () => {
         if (b.nukeProj) {
@@ -738,12 +788,13 @@
         b.dying -= dt; if (Math.random() < 16 * dt) ND.spawnHullBreakup(b.x + (Math.random() - 0.5) * 70, b.y + (Math.random() - 0.5) * 70, null, b.col, false);
         if (b.dying <= 0) {
           ND.bosses.splice(i, 1); bossCount++;
-          if (b.kind === 'LEVIATHAN' || bossCount >= 4) meta.boss4Cleared = true;
-          if (!meta.bossKinds.includes(b.kind) && !b.isStory) { meta.bossKinds.push(b.kind); if (meta.bossKinds.length >= 6) ND.unlockMedal('m_boss6'); }
+          const isPatrolKind = BOSS_DEFS.some(d => d.kind === b.kind);
+          if (b.kind === 'LEVIATHAN' || (isPatrolKind && bossCount >= 4)) meta.boss4Cleared = true;
+          if (!meta.bossKinds.includes(b.kind) && !b.isStory && isPatrolKind) { meta.bossKinds.push(b.kind); if (meta.bossKinds.length >= 6) ND.unlockMedal('m_boss6'); }
           meta[b.relic] = (meta[b.relic] || 0) + 1; ND.save(); killEntity(b);
           if (ND.mode === 'RESCUE' && b.isStory) { meta.captured = null; meta.rescueDone = true; meta.raidUnlocked = true; ND.save(); ND.unlockMedal('m_resc'); setTimeout(() => finishRun(true), 1200); }
           else if (ND.mode === 'RAID' && b.isStory) { meta.raidDone = true; meta.siege += 2; ND.save(); ND.unlockMedal('m_raid'); setTimeout(() => finishRun(true), 1200); }
-          else if ((b.kind === 'LEVIATHAN' || bossCount >= 4) && !meta.abductionDone && ND.bosses.length === 0) startAbduction();
+          else if (ND.mode === 'PATROL' && (b.kind === 'LEVIATHAN' || (isPatrolKind && bossCount >= 4)) && !meta.abductionDone && ND.bosses.length === 0) startAbduction();
         }
         continue;
       }
@@ -751,7 +802,7 @@
       const d = delta(b.x, b.y, player.x, player.y), ta = Math.atan2(d.dy, d.dx); b.ang = ta;
       if (b.ramT > 0) b.ramT -= dt; else { const orbit = d.dist > 260 * scale ? ta : ta + 1.25; b.vx += (Math.cos(orbit) * 150 * scale - b.vx) * 2 * dt; b.vy += (Math.sin(orbit) * 150 * scale - b.vy) * 2 * dt; }
       b.x = ND.mode === 'PATROL' ? wrap(b.x + b.vx * dt, ww) : Math.max(arena.x1 + 45, Math.min(arena.x2 - 45, b.x + b.vx * dt));
-      b.y = ND.mode === 'PATROL' ? wrap(b.y + b.vy * dt, wh) : b.y + b.vy * dt;
+      b.y = ND.mode === 'PATROL' ? wrap(b.y + b.vy * dt, wh) : (ND.mode === 'RESCUE' ? Math.max(arena.y1 + 45, Math.min(arena.y2 - 45, b.y + b.vy * dt)) : b.y + b.vy * dt);
 
       b.moveCd -= dt;
       if (b.moveCd <= 0) {
@@ -762,8 +813,25 @@
         } else if (b.kind === 'SOVEREIGN') {
           b.moveCd = 3.2; b.vx = Math.cos(ta + 1.57) * 470 * scale; b.vy = Math.sin(ta + 1.57) * 470 * scale; b.ramT = 0.45;
           for (let k = 0; k < 6; k++) { const a = ta + (k - 2.5) * 0.25; ND.eBullets.push({ x: b.x, y: b.y, vx: Math.cos(a) * 250 * scale, vy: Math.sin(a) * 250 * scale, r: 6, dmg: 2, col: '#00f3ff', seek: true, life: 3.6 }); }
-        } else if (b.kind === 'OBSIDIAN' || b.kind === 'WARDEN') { b.moveCd = 3.6; b.beamT = 1.45; b.beamAng = ta; }
-        else if (b.kind === 'LEVIATHAN') {
+        } else if (b.kind === 'OBSIDIAN') {
+          b.moveCd = 3.6; b.beamT = 1.45; b.beamAng = ta;
+        } else if (b.kind === 'WARDEN') {
+          const step = b.atkStep || 0;
+          b.atkStep = (step + 1) % 3;
+          if (step === 0) {
+            b.moveCd = 3.0;
+            const px = -Math.sin(b.ang), py = Math.cos(b.ang);
+            [-1, 1].forEach(side => {
+              const mx = b.x + side * px * 32 * scale, my = b.y + side * py * 32 * scale, ma = ta + side * 0.35;
+              ND.eBullets.push({ x: mx, y: my, vx: Math.cos(ma) * 255 * scale, vy: Math.sin(ma) * 255 * scale, r: 6, dmg: 2, col: '#ff007f', seek: true, life: 3.8 });
+            });
+            sfx.pew(true);
+          } else if (step === 1) {
+            b.moveCd = 3.4; b.snipeLockT = 1.25;
+          } else {
+            b.moveCd = 3.5; b.beamT = 1.45; b.beamAng = ta;
+          }
+        } else if (b.kind === 'LEVIATHAN') {
           b.lungeLeft = b.lungeLeft > 0 ? b.lungeLeft - 1 : 2; b.moveCd = b.lungeLeft > 0 ? 0.65 : 2.8; b.ramT = 0.42;
           b.vx = Math.cos(ta) * 540 * scale; b.vy = Math.sin(ta) * 540 * scale;
           ND.eBullets.push({ x: b.x, y: b.y, vx: 0, vy: 0, r: 9, dmg: 2, col: '#ff007f', bomb: 75 * scale, life: 2.2 });
@@ -775,6 +843,24 @@
           const ld = delta(b.x, b.y, player.x + player.vx * 0.35, player.y + player.vy * 0.35), la = Math.atan2(ld.dy, ld.dx); b.moveCd = 3.2;
           for (let s = -1; s <= 1; s++) ND.eBullets.push({ x: b.x, y: b.y, vx: Math.cos(la + s * 0.24) * 285 * scale, vy: Math.sin(la + s * 0.24) * 285 * scale, r: 10, dmg: 2, col: '#ff5400', bomb: 85 * scale, shrap: true, life: 1.9 });
           if (ND.enemies.length < 6) spawnEnemy('SCOUT', b.x + 50, b.y);
+        }
+      }
+      if (b.snipeLockT > 0) {
+        b.snipeLockT -= dt;
+        const px = -Math.sin(b.ang), py = Math.cos(b.ang);
+        const lx = b.x - px * 30 * scale, ly = b.y - py * 30 * scale;
+        const rx = b.x + px * 30 * scale, ry = b.y + py * 30 * scale;
+        const tx = player.x + player.vx * 0.28, ty = player.y + player.vy * 0.28;
+        const dl = delta(lx, ly, tx, ty), dr = delta(rx, ry, tx, ty);
+        b.snipeL = Math.atan2(dl.dy, dl.dx);
+        b.snipeR = Math.atan2(dr.dy, dr.dx);
+        if (b.snipeLockT <= 0) {
+          b.snipeLockT = 0;
+          ND.eBullets.push(
+            { x: lx, y: ly, vx: Math.cos(b.snipeL) * 660 * scale, vy: Math.sin(b.snipeL) * 660 * scale, r: 5, dmg: 2, col: '#00f3ff', life: 2.3 },
+            { x: rx, y: ry, vx: Math.cos(b.snipeR) * 660 * scale, vy: Math.sin(b.snipeR) * 660 * scale, r: 5, dmg: 2, col: '#ff007f', life: 2.3 }
+          );
+          sfx.pew(false);
         }
       }
       if (b.beamT > 0) {
@@ -792,7 +878,18 @@
 
     for (let i = ND.eBullets.length - 1; i >= 0; i--) {
       const eb = ND.eBullets[i];
-      if (eb.seek) { const d = delta(eb.x, eb.y, player.x, player.y), cur = Math.atan2(eb.vy, eb.vx), sp = Math.hypot(eb.vx, eb.vy), na = cur + Math.max(-2.1 * dt, Math.min(2.1 * dt, angDiff(cur, Math.atan2(d.dy, d.dx)))); eb.vx = Math.cos(na) * sp; eb.vy = Math.sin(na) * sp; }
+      if (eb.seek) {
+        const d = delta(eb.x, eb.y, player.x, player.y), cur = Math.atan2(eb.vy, eb.vx), sp = Math.hypot(eb.vx, eb.vy), na = cur + Math.max(-2.1 * dt, Math.min(2.1 * dt, angDiff(cur, Math.atan2(d.dy, d.dx))));
+        eb.vx = Math.cos(na) * sp; eb.vy = Math.sin(na) * sp;
+        if (ND.parts.length < 220 && Math.random() < 20 * dt) {
+          const ma = Math.atan2(eb.vy, eb.vx), tx = eb.x - Math.cos(ma) * (eb.r + 4), ty = eb.y - Math.sin(ma) * (eb.r + 4);
+          ND.parts.push({
+            x: tx + (Math.random() - 0.5) * 3, y: ty + (Math.random() - 0.5) * 3,
+            vx: -eb.vx * 0.12 + (Math.random() - 0.5) * 22, vy: -eb.vy * 0.12 + (Math.random() - 0.5) * 22,
+            col: Math.random() < 0.45 ? eb.col : '#475569', sz: 3, life: 0.23, max: 0.23
+          });
+        }
+      }
       eb.x = ND.mode === 'PATROL' ? wrap(eb.x + eb.vx * dt, ww) : eb.x + eb.vx * dt; eb.y = ND.mode === 'PATROL' ? wrap(eb.y + eb.vy * dt, wh) : eb.y + eb.vy * dt; eb.life -= dt;
       if (eb.life <= 0) {
         if (eb.bomb) {
@@ -845,16 +942,134 @@
       ctx.restore(); return;
     }
 
+    const drawPylon = (px, py, glowCol, coreCol, sz = 9 * scale) => {
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath();
+      ctx.moveTo(-sz, -sz * 0.5); ctx.lineTo(-sz * 0.5, -sz); ctx.lineTo(sz * 0.5, -sz); ctx.lineTo(sz, -sz * 0.5);
+      ctx.lineTo(sz, sz * 0.5); ctx.lineTo(sz * 0.5, sz); ctx.lineTo(-sz * 0.5, sz); ctx.lineTo(-sz, sz * 0.5);
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#64748b'; ctx.lineWidth = 1.6; ctx.stroke();
+      ctx.fillStyle = glowCol; ctx.beginPath(); ctx.arc(0, 0, sz * 0.48, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = coreCol; ctx.beginPath(); ctx.arc(0, 0, sz * 0.24, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    };
+
+    const drawLaserSpan = (x1, y1, x2, y2, outerCol, midCol, coreCol) => {
+      const pulse = 0.5 + 0.5 * Math.sin(gTime * 14);
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = outerCol; ctx.lineWidth = (12 + pulse * 3) * scale;
+      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+      ctx.strokeStyle = midCol; ctx.lineWidth = (5.2 + pulse * 1.2) * scale;
+      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+      ctx.strokeStyle = coreCol; ctx.lineWidth = (2.1 + pulse * 0.6) * scale;
+      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+      const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy);
+      if (len > 20) {
+        const step = 46 * scale, off = ((gTime * 68 * scale) % step + step) % step;
+        ctx.fillStyle = coreCol;
+        for (let d = off; d < len - 6; d += step) {
+          const nx = x1 + (dx / len) * d, ny = y1 + (dy / len) * d;
+          ctx.fillRect(nx - 2.5 * scale, ny - 2.5 * scale, 5 * scale, 5 * scale);
+        }
+      }
+      ctx.restore();
+    };
+
     if (ND.mode === 'RESCUE' || ND.mode === 'RAID') {
       const p1 = toScr(arena.x1, ND.mode === 'RESCUE' ? arena.y1 : cam.y - vh), p2 = toScr(arena.x2, ND.mode === 'RESCUE' ? arena.y2 : cam.y + vh);
-      ctx.strokeStyle = '#ff007f'; ctx.lineWidth = 3.5; ctx.strokeRect(p1.x, p1.y, p2.x - p1.x, p2.y - p1.y);
-      if (ND.mode === 'RESCUE') { const cg = toScr((arena.x1 + arena.x2) / 2, arena.y1 + 40), cs = SPR[meta.captured || 'VIPER']; ctx.strokeStyle = '#00f3ff'; ctx.strokeRect(cg.x - 22, cg.y - 22, 44, 44); ctx.drawImage(cs, cg.x - 18, cg.y - 18, 36, 36); }
-      barriers.forEach(br => { const l1 = toScr(arena.x1, br.y), l2 = toScr(br.gx1, br.y), r1 = toScr(br.gx2, br.y), r2 = toScr(arena.x2, br.y); ctx.strokeStyle = '#ffbe0b'; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(l1.x, l1.y); ctx.lineTo(l2.x, l2.y); ctx.moveTo(r1.x, r1.y); ctx.lineTo(r2.x, r2.y); ctx.stroke(); });
+      if (ND.mode === 'RESCUE') {
+        drawLaserSpan(p1.x, p1.y, p2.x, p1.y, 'rgba(255,0,127,0.32)', '#ff007f', '#ffe4e6');
+        drawLaserSpan(p2.x, p1.y, p2.x, p2.y, 'rgba(255,0,127,0.32)', '#ff007f', '#ffe4e6');
+        drawLaserSpan(p2.x, p2.y, p1.x, p2.y, 'rgba(255,0,127,0.32)', '#ff007f', '#ffe4e6');
+        drawLaserSpan(p1.x, p2.y, p1.x, p1.y, 'rgba(255,0,127,0.32)', '#ff007f', '#ffe4e6');
+        [[p1.x, p1.y], [p2.x, p1.y], [p1.x, p2.y], [p2.x, p2.y]].forEach(([cx, cy]) => drawPylon(cx, cy, '#ff007f', '#ffffff'));
+
+        const cg = toScr((arena.x1 + arena.x2) / 2, arena.y1 + 40), cs = SPR[meta.captured || 'VIPER'];
+        ctx.save();
+        ctx.translate(cg.x, cg.y);
+        const octR = (28 + Math.sin(gTime * 4) * 1.5) * scale;
+        ctx.save();
+        ctx.rotate(gTime * 0.9);
+        ctx.fillStyle = 'rgba(0,243,255,0.12)';
+        ctx.beginPath();
+        for (let k = 0; k < 8; k++) {
+          const oa = k * Math.PI / 4, ox = Math.cos(oa) * octR, oy = Math.sin(oa) * octR;
+          if (k === 0) ctx.moveTo(ox, oy); else ctx.lineTo(ox, oy);
+        }
+        ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = '#00f3ff'; ctx.lineWidth = 2.4; ctx.stroke();
+        ctx.fillStyle = '#e0f2fe';
+        for (let k = 0; k < 8; k++) {
+          const oa = k * Math.PI / 4;
+          ctx.fillRect(Math.cos(oa) * octR - 2, Math.sin(oa) * octR - 2, 4, 4);
+        }
+        ctx.restore();
+        ctx.save();
+        ctx.rotate(-gTime * 1.35);
+        ctx.strokeStyle = 'rgba(224,242,254,0.72)'; ctx.lineWidth = 1.3; ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        for (let k = 0; k < 8; k++) {
+          const oa = k * Math.PI / 4, ox = Math.cos(oa) * octR * 0.78, oy = Math.sin(oa) * octR * 0.78;
+          if (k === 0) ctx.moveTo(ox, oy); else ctx.lineTo(ox, oy);
+        }
+        ctx.closePath(); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+        if (cs) ctx.drawImage(cs, -18, -18 + Math.sin(gTime * 3.2) * 2.2, 36, 36);
+        ctx.restore();
+      } else {
+        drawLaserSpan(p1.x, p1.y, p1.x, p2.y, 'rgba(255,0,127,0.32)', '#ff007f', '#ffe4e6');
+        drawLaserSpan(p2.x, p1.y, p2.x, p2.y, 'rgba(255,0,127,0.32)', '#ff007f', '#ffe4e6');
+      }
+      barriers.forEach(br => {
+        const l1 = toScr(arena.x1, br.y), l2 = toScr(br.gx1, br.y), r1 = toScr(br.gx2, br.y), r2 = toScr(arena.x2, br.y);
+        drawLaserSpan(l1.x, l1.y, l2.x, l2.y, 'rgba(255,190,11,0.34)', '#ffbe0b', '#fef9c3');
+        drawLaserSpan(r1.x, r1.y, r2.x, r2.y, 'rgba(255,190,11,0.34)', '#ffbe0b', '#fef9c3');
+        drawPylon(l1.x, l1.y, '#ffbe0b', '#ffffff', 7.5 * scale);
+        drawPylon(l2.x, l2.y, '#ffbe0b', '#ffffff', 7.5 * scale);
+        drawPylon(r1.x, r1.y, '#ffbe0b', '#ffffff', 7.5 * scale);
+        drawPylon(r2.x, r2.y, '#ffbe0b', '#ffffff', 7.5 * scale);
+      });
     }
 
-    beacons.forEach(b => { const s = toScr(b.x, b.y); ctx.strokeStyle = '#ffbe0b'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(s.x, s.y, Math.max(4, 32 * (b.t / b.max)), 0, Math.PI * 2); ctx.stroke(); ctx.fillStyle = '#ffbe0b'; ctx.font = 'bold 10px Orbitron'; ctx.fillText('⚠️ SPAWN', s.x - 28, s.y - 15); });
+    beacons.forEach(b => { const s = toScr(b.x, b.y); ctx.strokeStyle = '#ffbe0b'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(s.x, s.y, Math.max(4, 32 * (b.t / b.max)), 0, Math.PI * 2); ctx.stroke(); ctx.fillStyle = '#ffbe0b'; ctx.font = 'bold 10px Orbitron'; ctx.fillText('! SPAWN', s.x - 25, s.y - 15); });
     pools.forEach(p => { const s = toScr(p.x, p.y), al = Math.max(0.05, (p.life / (p.max || 3.0)) * 0.42); ctx.fillStyle = `rgba(255,84,0,${al.toFixed(2)})`; ctx.beginPath(); ctx.arc(s.x, s.y, p.r, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = `rgba(255,190,11,${al.toFixed(2)})`; ctx.lineWidth = 2; ctx.stroke(); });
-    mines.forEach(m => { const s = toScr(m.x, m.y); ctx.fillStyle = '#ff5400'; ctx.fillRect(s.x - m.r, s.y - m.r, m.r * 2, m.r * 2); });
+
+    mines.forEach((m, idx) => {
+      const s = toScr(m.x, m.y);
+      const nearEnemy = [...ND.enemies, ...ND.bosses].some(e => e.hp > 0 && delta(m.x, m.y, e.x, e.y).dist <= 110 * scale);
+      const blinkOn = Math.floor(gTime * (nearEnemy ? 12 : 3.2) + idx * 0.7) % 2 === 0;
+      ctx.save();
+      ctx.translate(s.x, s.y);
+      const sensR = (m.r + 22 + Math.sin(gTime * (nearEnemy ? 9 : 3.5) + idx) * 3) * scale;
+      ctx.strokeStyle = nearEnemy ? 'rgba(255,0,127,0.72)' : 'rgba(255,190,11,0.38)';
+      ctx.lineWidth = nearEnemy ? 2 : 1.4;
+      ctx.setLineDash([5, 5]);
+      ctx.lineDashOffset = -gTime * 18;
+      ctx.beginPath(); ctx.arc(0, 0, sensR, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.rotate(gTime * 1.6 + idx * 0.8);
+      const mSpr = blinkOn ? (SPR.MINE_ON || SPR.MINE_OFF) : (SPR.MINE_OFF || SPR.MINE_ON);
+      if (mSpr) {
+        ctx.drawImage(mSpr, -mSpr.width / 2, -mSpr.height / 2);
+      } else {
+        ctx.fillStyle = '#1e293b';
+        ctx.beginPath();
+        for (let k = 0; k < 8; k++) {
+          const ka = k * Math.PI / 4, kr = m.r * 1.15;
+          if (k === 0) ctx.moveTo(Math.cos(ka) * kr, Math.sin(ka) * kr); else ctx.lineTo(Math.cos(ka) * kr, Math.sin(ka) * kr);
+        }
+        ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = '#ff5400'; ctx.lineWidth = 1.8; ctx.stroke();
+        ctx.fillStyle = blinkOn ? '#ff007f' : '#ffbe0b';
+        ctx.beginPath(); ctx.arc(0, 0, 3.8, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.restore();
+    });
+
     if (player && player.c4) { const s = toScr(player.c4.x, player.c4.y); ctx.fillStyle = '#00f59b'; ctx.fillRect(s.x - 7, s.y - 7, 14, 14); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5; ctx.strokeRect(s.x - 9, s.y - 9, 18, 18); }
     pickups.forEach(p => { const s = toScr(p.x, p.y); ctx.fillStyle = p.k === 'HP' ? '#00f59b' : (p.k === 'SHIELD' ? '#00f3ff' : '#ffbe0b'); ctx.fillRect(s.x - 9, s.y - 9, 18, 18); ctx.fillStyle = '#050711'; ctx.font = 'bold 10px Orbitron'; ctx.fillText(p.k.slice(0, 2), s.x - 7, s.y + 4); });
 
@@ -870,8 +1085,22 @@
 
     ND.bosses.forEach(b => {
       const s = toScr(b.x, b.y);
+      if (b.snipeLockT > 0) {
+        const px = -Math.sin(b.ang), py = Math.cos(b.ang);
+        const ls = toScr(b.x - px * 30 * scale, b.y - py * 30 * scale);
+        const rs = toScr(b.x + px * 30 * scale, b.y + py * 30 * scale);
+        const flash = b.snipeLockT < 0.3 && Math.floor(b.snipeLockT * 24) % 2 === 0;
+        const sightLen = 640 * scale;
+        [[ls, b.snipeL, '#00f3ff', 'rgba(0,243,255,0.32)'], [rs, b.snipeR, '#ff007f', 'rgba(255,0,127,0.32)']].forEach(([ms, sa, mainCol, glowCol]) => {
+          ctx.strokeStyle = glowCol; ctx.lineWidth = 5;
+          ctx.beginPath(); ctx.moveTo(ms.x, ms.y); ctx.lineTo(ms.x + Math.cos(sa) * sightLen, ms.y + Math.sin(sa) * sightLen); ctx.stroke();
+          ctx.strokeStyle = flash ? '#ffffff' : mainCol; ctx.lineWidth = 1.9;
+          ctx.beginPath(); ctx.moveTo(ms.x, ms.y); ctx.lineTo(ms.x + Math.cos(sa) * sightLen, ms.y + Math.sin(sa) * sightLen); ctx.stroke();
+          ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(ms.x, ms.y, 3.5 * scale, 0, Math.PI * 2); ctx.fill();
+        });
+      }
       if (b.beamT > 0) {
-        ctx.strokeStyle = b.kind === 'TESLA_CORE' ? '#c77dff' : '#ffbe0b'; ctx.lineWidth = 8;
+        ctx.strokeStyle = b.kind === 'TESLA_CORE' ? '#c77dff' : (b.kind === 'WARDEN' ? '#ff007f' : '#ffbe0b'); ctx.lineWidth = 8;
         const angles = b.kind === 'TESLA_CORE' ? [b.beamAng] : [b.beamAng - (0.08 + (b.beamT / 1.45) * 0.58), b.beamAng + (0.08 + (b.beamT / 1.45) * 0.58)];
         angles.forEach(ba => { ctx.beginPath(); ctx.moveTo(s.x, s.y); ctx.lineTo(s.x + Math.cos(ba) * 520 * scale, s.y + Math.sin(ba) * 520 * scale); ctx.stroke(); });
       }
@@ -901,14 +1130,50 @@
       ctx.restore();
     });
 
+    const drawWarhead = (sx, sy, vx, vy, col, isTorp) => {
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.rotate(Math.atan2(vy, vx) + Math.PI / 2);
+      const spr = isTorp ? (SPR.TORPEDO || SPR.MISSILE) : SPR.MISSILE;
+      const ty = spr ? spr.height * 0.46 : (isTorp ? 10 : 7) * scale;
+      const flLen = (isTorp ? 13 : 8) * scale + Math.sin(gTime * 46 + sx * 0.3) * (isTorp ? 4 : 2.5) * scale;
+      const flWid = (isTorp ? 5.2 : 3.3) * scale;
+      ctx.fillStyle = isTorp ? '#ff5400' : col;
+      ctx.beginPath(); ctx.moveTo(-flWid, ty - 1); ctx.lineTo(0, ty + flLen); ctx.lineTo(flWid, ty - 1); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath(); ctx.moveTo(-flWid * 0.5, ty - 1); ctx.lineTo(0, ty + flLen * 0.58); ctx.lineTo(flWid * 0.5, ty - 1); ctx.closePath(); ctx.fill();
+      if (spr) {
+        ctx.drawImage(spr, -spr.width / 2, -spr.height / 2);
+      } else {
+        const hw = (isTorp ? 5.5 : 3.5) * scale, hh = (isTorp ? 11 : 7.5) * scale;
+        ctx.fillStyle = '#0a0f1c';
+        ctx.beginPath(); ctx.moveTo(0, -hh - 1); ctx.lineTo(hw + 2, hh); ctx.lineTo(-hw - 2, hh); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillRect(-hw * 0.65, -hh * 0.45, hw * 1.3, hh * 1.25);
+        ctx.fillStyle = col;
+        ctx.beginPath(); ctx.moveTo(0, -hh); ctx.lineTo(hw * 0.75, -hh * 0.35); ctx.lineTo(-hw * 0.75, -hh * 0.35); ctx.closePath(); ctx.fill();
+        ctx.fillRect(-hw - 1.5, hh * 0.25, hw * 2 + 3, 3 * scale);
+      }
+      ctx.restore();
+    };
+
     ND.pBullets.forEach(b => {
       const s = toScr(b.x, b.y);
-      if (b.crescent) {
+      if (b.seek || b.nukeProj) {
+        drawWarhead(s.x, s.y, b.vx, b.vy, b.col, !!(b.nukeProj || b.r >= 9 * scale));
+      } else if (b.crescent) {
         const ba = Math.atan2(b.vy, b.vx); ctx.strokeStyle = b.col; ctx.lineWidth = 4;
         ctx.beginPath(); ctx.arc(s.x, s.y, b.r, ba - 1.0, ba + 1.0); ctx.stroke();
       } else { ctx.fillStyle = b.col; ctx.fillRect(s.x - b.r, s.y - b.r, b.r * 2, b.r * 2); }
     });
-    ND.eBullets.forEach(b => { const s = toScr(b.x, b.y); ctx.fillStyle = b.col; ctx.beginPath(); ctx.arc(s.x, s.y, b.r, 0, Math.PI * 2); ctx.fill(); });
+    ND.eBullets.forEach(eb => {
+      const s = toScr(eb.x, eb.y);
+      if (eb.seek) {
+        drawWarhead(s.x, s.y, eb.vx, eb.vy, eb.col, eb.r >= 9 * scale);
+      } else {
+        ctx.fillStyle = eb.col; ctx.beginPath(); ctx.arc(s.x, s.y, eb.r, 0, Math.PI * 2); ctx.fill();
+      }
+    });
 
     const drawJagged = (x1, y1, x2, y2, col, w) => {
       const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1, nx = -dy / len, ny = dx / len;
@@ -960,7 +1225,10 @@
   });
 
   const startLoop = () => {
+    window.scrollTo(0, 0);
     resize();
+    setTimeout(() => { window.scrollTo(0, 0); resize(); }, 120);
+    setTimeout(() => { window.scrollTo(0, 0); resize(); }, 450);
     requestAnimationFrame(function loop(ts) {
       requestAnimationFrame(loop);
       if (!ND.lastT) ND.lastT = ts;

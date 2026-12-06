@@ -1,4 +1,4 @@
-// NEON DRIFT v6.3.14 — Web Audio Synthesizer & Shatter/Explosion FX (sfx.js)
+// NEON DRIFT v6.4.0 — Web Audio Synthesizer & Shatter/Explosion FX (sfx.js)
 (() => {
   const ND = window.ND = window.ND || {};
   ND.parts = ND.parts || [];
@@ -49,6 +49,42 @@
     shieldPing() { this.tone(920, 1320, 0.06, 'sine', 0.06); }
     railHum() { this.tone(190, 95, 0.08, 'sawtooth', 0.06); }
     abductBeam() { this.tone(150, 640, 1.5, 'sawtooth', 0.14); }
+    logoBlip(step = 1) {
+      try {
+        this.init();
+        const s = Math.max(1, Math.min(8, Number(step) || 1));
+        const base = 540 + (s - 1) * 70;
+        this.tone(base * 0.5, base, 0.03, 'sawtooth', 0.045, 0);
+        this.tone(base, base * 1.45, 0.09, 'triangle', 0.095, 0.01);
+        this.tone(base * 2, base * 2.6, 0.11, 'sine', 0.075, 0.03);
+      } catch (e) {}
+    }
+    logoParty() {
+      try {
+        this.init();
+        const notes = [523.25, 659.25, 783.99, 987.77, 1046.5];
+        this.tone(130.81, 65.41, 0.34, 'sawtooth', 0.11, 0);
+        notes.forEach((f, i) => {
+          const isLast = i === notes.length - 1;
+          const d = i * 0.065;
+          this.tone(f, f * (isLast ? 1.06 : 1.02), isLast ? 0.28 : 0.12, 'sawtooth', 0.085, d);
+          this.tone(f * 2, f * 2.04, isLast ? 0.32 : 0.11, 'triangle', 0.07, d + 0.015);
+        });
+      } catch (e) {}
+    }
+    verBoing(step = 1) {
+      try {
+        this.init();
+        const s = Math.max(1, Math.min(7, Number(step) || 1));
+        const root = 250 * Math.pow(1.12246, s - 1);
+        this.tone(root * 0.65, root * 1.52, 0.095, 'sine', 0.12, 0);
+        this.tone(root * 1.35, root * 0.9, 0.05, 'triangle', 0.08, 0.01);
+        this.tone(root * 1.18, root * 1.62, 0.075, 'sine', 0.075, 0.045);
+        if (s >= 7) {
+          this.tone(root * 2, root * 3, 0.16, 'triangle', 0.095, 0.07);
+        }
+      } catch (e) {}
+    }
   }
 
   const sfx = new Sound();

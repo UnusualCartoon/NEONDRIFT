@@ -1,4 +1,4 @@
-// NEON DRIFT v6.3.14 — Ships, Armories, Bosses & Medals Data (ships.js)
+// NEON DRIFT v6.4.0 — Ships, Armories, Bosses & Medals Data (ships.js)
 window.ND = window.ND || {};
 
 const RELICS = {
@@ -11,10 +11,10 @@ const RELICS = {
 const ARMORY_DEFS = {
   VIPER: {
     core: [
-      { k: 'dmg',     n: 'WEAPON DAMAGE',           d: 'Increases twin pulse laser damage (+20% per level).', p: [65, 115, 185, 285, 420] },
+      { k: 'dmg',     n: 'WEAPON DAMAGE',           d: 'Increases pulse laser damage (+20% per level).', p: [65, 115, 185, 285, 420] },
       { k: 'rate',    n: 'FIRE RATE',               d: 'Increases pulse laser fire rate (+13% per level).', p: [60, 105, 170, 265, 390] },
-      { k: 'split',   n: 'SPLIT BARRELS',           d: 'Adds extra laser streams (2 → 3 → 4 → 5 → 6).', p: [130, 230, 360, 520] },
-      { k: 'plating', n: 'REINFORCED HULL PLATING', d: 'Grants +1 Max Hull Pip and +1 HP on purchase.', p: [95, 165, 260, 390] }
+      { k: 'split',   n: 'SPLIT BARRELS',           d: 'Adds extra laser streams (1 → 2 → 3 → 4 → 5 → 6).', p: [110, 190, 290, 410, 550] },
+      { k: 'plating', n: 'REINFORCED HULL PLATING', d: 'Grants +1 Max Hull Pip and repairs +2 Hull HP on purchase.', p: [95, 165, 260, 390] }
     ],
     mods: [
       { k: 'm_pierce', n: 'PIERCING ROUNDS',    d: 'Shots pierce +1 extra enemy without double-hitting.', p: [220] },
@@ -27,7 +27,7 @@ const ARMORY_DEFS = {
       { k: 'dmg',     n: 'PROJECTILE DAMAGE',       d: 'Increases heavy plasma slug damage (+22% per level).', p: [70, 125, 195, 295, 435] },
       { k: 'size',    n: 'PROJECTILE SIZE',         d: 'Increases slug visual size & hit radius (+22% per level).', p: [75, 135, 215, 320] },
       { k: 'rate',    n: 'CANNON CYCLING',          d: 'Modest +6% fire rate per level so it stays heavy & deliberate.', p: [65, 115, 180, 270] },
-      { k: 'plating', n: 'REINFORCED HULL PLATING', d: 'Grants +1 Max Hull Pip and +1 HP on purchase.', p: [95, 165, 260, 390] }
+      { k: 'plating', n: 'REINFORCED HULL PLATING', d: 'Grants +1 Max Hull Pip and repairs +2 Hull HP on purchase.', p: [95, 165, 260, 390] }
     ],
     mods: [
       { k: 'm_quad',   n: 'QUAD BARREL ARRAY',    d: 'Upgrades primary from 3 streams to 4 heavy bullet streams.', p: [260] },
@@ -40,7 +40,7 @@ const ARMORY_DEFS = {
       { k: 'dmg',     n: 'BEAM VOLTAGE',            d: 'Increases continuous electric beam DPS (+22% per level).', p: [65, 115, 185, 285, 420] },
       { k: 'targets', n: 'MULTI-TARGET ARC',        d: 'Upgrades simultaneous enemies hit at once (2 → 3 → 4 → 5).', p: [145, 260, 410] },
       { k: 'reach',   n: 'BEAM WIDTH & REACH',      d: 'Widens the electric beam & extends lock range (+12%/lv).', p: [80, 140, 225, 340] },
-      { k: 'plating', n: 'REINFORCED HULL PLATING', d: 'Grants +1 Max Hull Pip and +1 HP on purchase.', p: [95, 165, 260, 390] }
+      { k: 'plating', n: 'REINFORCED HULL PLATING', d: 'Grants +1 Max Hull Pip and repairs +2 Hull HP on purchase.', p: [95, 165, 260, 390] }
     ],
     mods: [
       { k: 'm_twin', n: 'TWIN EMITTER BEAMS', d: 'Fires a dual-core electric beam (1.45x beam ticks & double strands).', p: [265] },
@@ -53,7 +53,7 @@ const ARMORY_DEFS = {
       { k: 'dmg',     n: 'WARHEAD YIELD',           d: 'Increases direct & explosion damage (+22% per level).', p: [70, 120, 195, 295, 430] },
       { k: 'barrels', n: 'MULTI-BARREL LAUNCHER',   d: 'Upgrades launcher barrels from 1 → 2 → 3 max.', p: [185, 350] },
       { k: 'blast',   n: 'BLAST RADIUS & RELOAD',   d: '+14% explosion radius & +8% faster reload per level.', p: [75, 135, 215, 325] },
-      { k: 'plating', n: 'REINFORCED HULL PLATING', d: 'Grants +1 Max Hull Pip and +1 HP on purchase.', p: [95, 165, 260, 390] }
+      { k: 'plating', n: 'REINFORCED HULL PLATING', d: 'Grants +1 Max Hull Pip and repairs +2 Hull HP on purchase.', p: [95, 165, 260, 390] }
     ],
     mods: [
       { k: 'm_napalm', n: 'NAPALM PAYLOAD',    d: 'Every 3rd shot is a Napalm Bomb leaving a 3.0s burning pool.', p: [240] },
@@ -66,7 +66,7 @@ const ARMORY_DEFS = {
       { k: 'dmg',     n: 'SAWTOOTH DAMAGE',         d: 'Increases melee lunge & saw damage (+24% per level).', p: [70, 120, 195, 295, 430] },
       { k: 'lunge',   n: 'LUNGE THRUSTERS',         d: '+18% lunge distance & dash velocity per level.', p: [75, 135, 215, 325] },
       { k: 'shield',  n: 'DEFLECTOR SHIELD SIZE',   d: '+20% frontal bullet-deflecting saw arc & hit radius/lv.', p: [80, 145, 230, 345] },
-      { k: 'plating', n: 'REINFORCED HULL PLATING', d: 'Grants +1 Max Hull Pip and +1 HP on purchase.', p: [95, 165, 260, 390] }
+      { k: 'plating', n: 'REINFORCED HULL PLATING', d: 'Grants +1 Max Hull Pip and repairs +2 Hull HP on purchase.', p: [95, 165, 260, 390] }
     ],
     mods: [
       { k: 'm_turret', n: 'AUTO-GUN TURRET',  d: 'Mounts 1 balanced ranged pulse gun turret (shoots every 0.45s).', p: [255] },
@@ -87,7 +87,7 @@ const HANGAR_TREES = [
 const SHIPS = {
   VIPER: {
     id: 'VIPER', name: 'VIPER INTERCEPTOR', tag: 'AGILE STRIKER', col: '#00f3ff', hp: 4, spd: 1.08, dmg: 1.0, cost: 0, req: {},
-    wpn: 'Rapid Twin-Pulse Vector Cannons', desc: 'Balanced interceptor with crisp drift handling and high-cadence twin laser streams.',
+    wpn: 'Rapid Pulse Vector Cannon', desc: 'Balanced interceptor with crisp drift handling and a high-cadence pulse laser upgradable to 6 barrels.',
     lights: [
       { id: 'v_bomb', name: 'Cluster Bomb', cd: 9.5, cost: 0, desc: 'Fires an unguided warhead bursting into 6 radial explosive bombs.' },
       { id: 'v_seek', name: 'Quad Seeker', cd: 10.5, cost: 90, desc: 'Fires 4 homing missiles alternating Left-Right-Left-Right.' },
@@ -157,7 +157,9 @@ const MEDALS = [
   { id: 'm_500k',  n: 'SECTOR ACE',           d: 'Reach 500,000 points in a single run.', s: 160 },
   { id: 'm_boss6', n: 'TITAN SLAYER',         d: 'Defeat all 6 unique Patrol Dreadnoughts.', s: 320 },
   { id: 'm_resc',  n: 'OPERATION JAILBREAK',  d: 'Complete the Rescue Gauntlet to free a captured ship.', s: 280, secret: true },
-  { id: 'm_raid',  n: 'CITADEL BREAKER',      d: 'Conquer the offensive Base Raid Assault mission.', s: 350, secret: true }
+  { id: 'm_raid',  n: 'CITADEL BREAKER',      d: 'Conquer the offensive Base Raid Assault mission.', s: 350, secret: true },
+  { id: 'm_logo',  n: 'NEON OVERDRIVE',       d: 'Overload the NEON DRIFT holo-sign on the Title Screen.', s: 50, secret: true },
+  { id: 'm_dbg',   n: 'BACKDOOR ACCESS',      d: 'Breach the 7-tap developer terminal override.', s: 75, secret: true }
 ];
 
 const DEF_KEYS = { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', fire: 'Space', dash: 'ShiftLeft', skill: 'KeyE', ult: 'KeyR', shop: 'KeyB' };
