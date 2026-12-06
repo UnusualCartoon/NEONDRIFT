@@ -1,11 +1,17 @@
-// NEON DRIFT v6.4.1 — Save System, HUD, Fullscreen & Modal UI (ui.js)
+// NEON DRIFT v6.4.2 — Save System, HUD, Fullscreen & Modal UI (ui.js)
 (() => {
   const ND = window.ND = window.ND || {};
   ND.rebindKey = null;
   ND.curEngId = 'VIPER';
   ND.dbg = ND.dbg || { god: false, zeroCd: false, superDps: false };
 
-  // Dynamic Viewport Height Lock for Mobile Portrait & Google Sites Iframes
+  // Detect Cross-Origin Iframe (Google Sites Embed) & Lock Dynamic Viewport Height
+  try {
+    if (window.self !== window.top) document.body.classList.add('in-iframe');
+  } catch (e) {
+    document.body.classList.add('in-iframe');
+  }
+
   function syncViewportLock() {
     const h = window.visualViewport ? window.visualViewport.height : window.innerHeight;
     if (h > 0) document.documentElement.style.setProperty('--app-h', `${Math.round(h)}px`);
@@ -543,7 +549,7 @@
     const shipToggles = Object.values(SHIPS).map(s => `<button type="button" class="abtn ${meta.unlocked.includes(s.id) ? 'eq' : 'pk'}" data-act="dbg-ship" data-id="${s.id}">${s.id}: ${meta.unlocked.includes(s.id) ? 'OWNED' : 'LOCKED'}</button>`).join('');
     showModal(`<div class="card-m border-pink-500/80">
       <div class="m-hdr flex justify-between items-center">
-        <span class="font-orb font-black text-pink-500 text-sm sm:text-base tracking-wider">DEVELOPER DEBUG CONSOLE (v6.4.1)</span>
+        <span class="font-orb font-black text-pink-500 text-sm sm:text-base tracking-wider">DEVELOPER DEBUG CONSOLE (v6.4.2)</span>
         <button type="button" class="abtn pk !w-auto px-3 py-1" data-act="close">✕ CLOSE</button>
       </div>
       <div class="m-bd">
