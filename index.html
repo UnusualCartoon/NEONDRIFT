@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<title>NEON DRIFT v6.3.13</title>
+<title>NEON DRIFT v6.3.14</title>
 <script src="https://cdn.tailwindcss.com"></script>
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800;900&family=Press+Start+2P&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet">
 <style>
@@ -23,9 +23,10 @@
   .mbtn{width:100%;padding:12px 16px;border-radius:12px;border:2px solid #00f3ff;background:rgba(6,15,32,.88);color:#00f3ff;font-family:'Orbitron',sans-serif;font-weight:800;font-size:1rem;letter-spacing:2.5px;cursor:pointer;box-shadow:0 0 18px rgba(0,243,255,.25);transition:transform .1s}
   .mbtn:active{transform:scale(.97)}
   .mbtn.hgr{border-color:#ffbe0b;color:#ffbe0b;box-shadow:0 0 16px rgba(255,190,11,.22)}
-  .sqbtn{width:54px;height:48px;border-radius:12px;border:2px solid #c77dff;background:rgba(15,10,30,.88);color:#ffbe0b;font-size:1.3rem;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+  .sqbtn{width:52px;height:48px;border-radius:12px;border:2px solid #c77dff;background:rgba(15,10,30,.88);color:#ffbe0b;font-size:1.25rem;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+  #btn-fs-title{border-color:#00f59b;color:#00f59b}
   #btn-dev-title{border-color:#ff007f;color:#ff007f;font-family:'Orbitron',sans-serif;font-size:.72rem;font-weight:800}
-  .setbtn{flex:1;height:48px;border-radius:12px;border:2px solid #94a3b8;background:rgba(10,16,30,.88);color:#e2e8f0;font-family:'Orbitron',sans-serif;font-weight:800;font-size:.9rem;letter-spacing:2px;cursor:pointer}
+  .setbtn{flex:1;height:48px;border-radius:12px;border:2px solid #94a3b8;background:rgba(10,16,30,.88);color:#e2e8f0;font-family:'Orbitron',sans-serif;font-weight:800;font-size:.86rem;letter-spacing:1.8px;cursor:pointer}
   .ver{position:absolute;left:14px;bottom:max(10px,env(safe-area-inset-bottom));font-family:'Press Start 2P',monospace;font-size:.64rem;color:#64748b;cursor:pointer;padding:8px 6px;pointer-events:auto;z-index:20}
   .modal-bg{position:fixed;inset:0;background:rgba(4,6,14,.92);backdrop-filter:blur(7px);z-index:30;display:flex;align-items:center;justify-content:center;padding:10px;pointer-events:auto}
   .card-m{width:min(830px,96vw);max-height:90dvh;background:rgba(11,17,32,.98);border:1px solid rgba(0,243,255,.38);border-radius:18px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 0 40px rgba(0,0,0,.9)}
@@ -49,17 +50,19 @@
   .bar>i{display:block;height:100%;width:100%}
   #toast{position:fixed;top:14px;left:50%;transform:translate(-50%,-160%);background:#0b1326;border:1px solid #ffbe0b;border-radius:12px;padding:8px 14px;z-index:80;transition:transform .3s ease;font-family:'Orbitron',sans-serif;font-size:.72rem;color:#ffbe0b;box-shadow:0 0 20px rgba(255,190,11,.4)}
   #toast.show{transform:translate(-50%,0)}
-  #touch{position:fixed;bottom:max(16px,env(safe-area-inset-bottom));left:0;right:0;padding:0 16px;display:none;justify-content:space-between;align-items:flex-end;z-index:14;pointer-events:none;transform-origin:bottom center}
+  #touch{position:fixed;bottom:max(18px,env(safe-area-inset-bottom));left:0;right:0;padding:0 max(18px,env(safe-area-inset-left));display:none;justify-content:space-between;align-items:flex-end;z-index:14;pointer-events:none}
   @media (pointer:coarse),(max-width:860px){#touch.on{display:flex}}
-  .stick{width:104px;height:104px;border-radius:50%;border:2px dashed rgba(0,243,255,.4);background:rgba(0,243,255,.07);position:relative;display:flex;align-items:center;justify-content:center;pointer-events:auto;touch-action:none}
-  .stick.aim{border-color:rgba(255,0,127,.45);background:rgba(255,0,127,.07)}
-  .knob{width:42px;height:42px;border-radius:50%;background:radial-gradient(circle,#00f3ff,rgba(0,243,255,.3));pointer-events:none}
-  .stick.aim .knob{background:radial-gradient(circle,#ff007f,rgba(255,0,127,.3))}
-  .tbtn{width:54px;height:54px;border-radius:50%;border:2px solid #ffbe0b;background:rgba(255,190,11,.16);color:#ffbe0b;font-family:'Orbitron',sans-serif;font-size:.58rem;font-weight:800;pointer-events:auto;cursor:pointer}
-  .tbtn.sk{border-color:#c77dff;color:#c77dff;background:rgba(199,125,255,.16)}
-  .tbtn.ul{border-color:#ff007f;color:#ff007f;background:rgba(255,0,127,.2)}
+  #st-move{transform-origin:bottom left}
+  #touch-right{transform-origin:bottom right}
+  .stick{width:124px;height:124px;border-radius:50%;border:2.5px dashed rgba(0,243,255,.45);background:rgba(0,243,255,.08);position:relative;display:flex;align-items:center;justify-content:center;pointer-events:auto;touch-action:none}
+  .stick.aim{border-color:rgba(255,0,127,.5);background:rgba(255,0,127,.08)}
+  .knob{width:50px;height:50px;border-radius:50%;background:radial-gradient(circle,#00f3ff,rgba(0,243,255,.32));pointer-events:none}
+  .stick.aim .knob{background:radial-gradient(circle,#ff007f,rgba(255,0,127,.32))}
+  .tbtn{width:62px;height:62px;border-radius:50%;border:2px solid #ffbe0b;background:rgba(255,190,11,.18);color:#ffbe0b;font-family:'Orbitron',sans-serif;font-size:.62rem;font-weight:800;pointer-events:auto;cursor:pointer}
+  .tbtn.sk{border-color:#c77dff;color:#c77dff;background:rgba(199,125,255,.18)}
+  .tbtn.ul{border-color:#ff007f;color:#ff007f;background:rgba(255,0,127,.22)}
   .tbtn.cd{opacity:.38;filter:grayscale(1)}
-  #slash-btn{width:98px;height:98px;border-radius:50%;border:3px solid #ff007f;background:radial-gradient(circle,rgba(255,0,127,.35),rgba(255,0,127,.1));color:#fff;font-family:'Orbitron',sans-serif;font-weight:900;font-size:.82rem;pointer-events:auto;cursor:pointer}
+  #slash-btn{width:112px;height:112px;border-radius:50%;border:3px solid #ff007f;background:radial-gradient(circle,rgba(255,0,127,.38),rgba(255,0,127,.12));color:#fff;font-family:'Orbitron',sans-serif;font-weight:900;font-size:.88rem;pointer-events:auto;cursor:pointer}
 </style>
 </head>
 <body>
@@ -74,17 +77,18 @@
     </div>
     <div class="flex flex-col items-center w-full">
       <div id="title-ship-label" class="font-orb text-[11px] tracking-[2px] text-sky-400 bg-slate-950/80 border border-cyan-400/35 px-3 py-1 rounded-full mb-2">VIPER INTERCEPTOR</div>
-      <div class="w-[min(310px,84vw)] flex flex-col gap-2.5 mb-3">
+      <div class="w-[min(320px,88vw)] flex flex-col gap-2.5 mb-3">
         <button type="button" class="mbtn" id="btn-launch">LAUNCH</button>
         <button type="button" class="mbtn hgr" id="btn-hangar">HANGAR</button>
-        <div class="flex gap-2.5 w-full">
+        <div class="flex gap-2 w-full">
           <button type="button" class="sqbtn" id="btn-medals" title="Achievements">🏆</button>
           <button type="button" class="setbtn" id="btn-settings">SETTINGS</button>
+          <button type="button" class="sqbtn" id="btn-fs-title" title="Fullscreen">⛶</button>
           <button type="button" class="sqbtn hidden" id="btn-dev-title" title="Developer Console">Dev</button>
         </div>
       </div>
     </div>
-    <div class="ver" id="ver-trigger">v6.3.13</div>
+    <div class="ver" id="ver-trigger">v6.3.14</div>
   </div>
 
   <div id="hud" class="hidden fixed top-0 left-0 right-0 px-3.5 pt-[max(8px,env(safe-area-inset-top))] pb-1.5 flex justify-between items-start z-12">
@@ -111,6 +115,7 @@
   <div id="top-bar" class="hidden fixed top-[54px] left-1/2 -translate-x-1/2 flex gap-1.5 z-15 ptr">
     <button type="button" class="px-3 py-1 rounded-full border border-amber-400 bg-slate-950/90 text-amber-400 font-orb text-[10px] font-bold cursor-pointer" id="btn-shop">⚙️ SHOP</button>
     <button type="button" class="px-3 py-1 rounded-full border border-cyan-400 bg-slate-950/90 text-cyan-400 font-orb text-[10px] font-bold cursor-pointer" id="btn-pause-set">🎛️ SET</button>
+    <button type="button" class="px-3 py-1 rounded-full border border-emerald-400 bg-slate-950/90 text-emerald-400 font-orb text-[10px] font-bold cursor-pointer" id="btn-fs-top">⛶ FULL</button>
     <button type="button" class="hidden px-3 py-1 rounded-full border border-pink-500 bg-slate-950/90 text-pink-500 font-orb text-[10px] font-bold cursor-pointer" id="btn-dbg-top">🛠️ DBG</button>
   </div>
 
@@ -130,8 +135,8 @@
 
   <div id="touch">
     <div class="stick" id="st-move"><div class="knob" id="kn-move"></div></div>
-    <div class="flex flex-col items-end gap-2">
-      <div class="flex gap-1.5">
+    <div class="flex flex-col items-end gap-2.5" id="touch-right">
+      <div class="flex gap-2">
         <button type="button" class="tbtn ul hidden" id="tc-ult">HVY</button>
         <button type="button" class="tbtn sk" id="tc-skl">LGT</button>
         <button type="button" class="tbtn" id="tc-dsh">DASH</button>
@@ -144,8 +149,10 @@
   <div id="modal-root" class="hidden"></div>
 </div>
 
-<script src="sprites.js?v=6.3.13"></script>
-<script src="ships.js?v=6.3.13"></script>
-<script src="engine.js?v=6.3.13"></script>
+<script src="sprites.js?v=6.3.14"></script>
+<script src="ships.js?v=6.3.14"></script>
+<script src="sfx.js?v=6.3.14"></script>
+<script src="ui.js?v=6.3.14"></script>
+<script src="engine.js?v=6.3.14"></script>
 </body>
 </html>

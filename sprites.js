@@ -1,4 +1,4 @@
-// NEON DRIFT v6.3.13 — NES-Style Pixel-Grid Sprite Engine (sprites.js)
+// NEON DRIFT v6.3.14 — NES-Style Pixel-Grid Sprite Engine (sprites.js)
 const SPR = {};
 
 function bakeGrid(rows, pal, ps = 3, mirrorX = true) {

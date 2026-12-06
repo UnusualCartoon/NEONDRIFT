@@ -1,4 +1,6 @@
-// NEON DRIFT v6.3.13 — Ships, Armories, Bosses & Medals Data (ships.js)
+// NEON DRIFT v6.3.14 — Ships, Armories, Bosses & Medals Data (ships.js)
+window.ND = window.ND || {};
+
 const RELICS = {
   plasma: { sym: '⬡', col: '#ff5400', name: 'Plasma Core' },
   arc:    { sym: '⚡', col: '#00f3ff', name: 'Arc Cap' },
