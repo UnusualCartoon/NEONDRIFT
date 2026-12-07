@@ -1,4 +1,4 @@
-// NEON DRIFT v6.5.0 — Ships, Armories, Bosses & Medals Data (ships.js)
+// NEON DRIFT v6.6.0 — Ships, Armories, Bosses & Medals Data (ships.js)
 window.ND = window.ND || {};
 
 const RELICS = {
@@ -83,9 +83,9 @@ const ARMORY_DEFS = {
 
 const HANGAR_TREES = [
   { k: 'hull', n: 'CHASSIS HULL PLATING',   d: '+1 Starting Max Hull Pip per rank.', max: 3 },
-  { k: 'dmg',  n: 'PRIMARY OUTPUT CORE',    d: '+18% Base Weapon & Ability Damage per rank.', max: 3 },
-  { k: 'cd',   n: 'TACTICAL COOLDOWNS',     d: '-9% Light & Heavy Ability Cooldown per rank.', max: 3 },
-  { k: 'mag',  n: 'TRACTOR SALVAGE MAGNET', d: '+25% Pickup Magnet Radius & +8% Credits per rank.', max: 3 }
+  { k: 'dmg',  n: 'PRIMARY OUTPUT CORE',    d: '+12% Base Weapon & Ability Damage per rank.', max: 3 },
+  { k: 'cd',   n: 'TACTICAL COOLDOWNS',     d: '-7% Light & Heavy Ability Cooldown per rank.', max: 3 },
+  { k: 'mag',  n: 'TRACTOR SALVAGE MAGNET', d: '+22% Pickup Magnet Radius & +7% Credits per rank.', max: 3 }
 ];
 
 const SHIPS = {
@@ -140,14 +140,22 @@ const SHIPS = {
   }
 };
 
+const SHIP_SPAWN_PROFILE = {
+  VIPER:   { rateMult: 0.92, aegisShare: 0.18, shieldBias: -0.08 },
+  TITAN:   { rateMult: 1.02, aegisShare: 0.24, shieldBias:  0.02 },
+  TEMPEST: { rateMult: 1.04, aegisShare: 0.27, shieldBias:  0.05 },
+  PYRO:    { rateMult: 1.06, aegisShare: 0.25, shieldBias:  0.03 },
+  REAPER:  { rateMult: 0.96, aegisShare: 0.21, shieldBias: -0.03 }
+};
+
 const BOSS_DEFS = [
   { kind: 'VALKYRIE',   name: 'VALKYRIE INTERCEPTOR', col: '#38bdf8', relic: 'plasma', hp: 410 },
-  { kind: 'GOLIATH',    name: 'VANGUARD GOLIATH',     col: '#ff5400', relic: 'plasma', hp: 525 },
-  { kind: 'SOVEREIGN',  name: 'STORM SOVEREIGN',      col: '#00f3ff', relic: 'arc',    hp: 650 },
-  { kind: 'OBSIDIAN',   name: 'OBSIDIAN DREADNOUGHT', col: '#ffbe0b', relic: 'siege',  hp: 780 },
-  { kind: 'LEVIATHAN',  name: 'APEX LEVIATHAN',       col: '#ff007f', relic: 'void',   hp: 910 },
-  { kind: 'TESLA_CORE', name: 'CHRONO TESLA-CORE',    col: '#c77dff', relic: 'arc',    hp: 1050 },
-  { kind: 'BASTION',    name: 'BASTION FORTRESS',     col: '#ff5400', relic: 'siege',  hp: 1225 }
+  { kind: 'GOLIATH',    name: 'VANGUARD GOLIATH',     col: '#ff5400', relic: 'plasma', hp: 540 },
+  { kind: 'SOVEREIGN',  name: 'STORM SOVEREIGN',      col: '#00f3ff', relic: 'arc',    hp: 670 },
+  { kind: 'OBSIDIAN',   name: 'OBSIDIAN DREADNOUGHT', col: '#ffbe0b', relic: 'siege',  hp: 800 },
+  { kind: 'LEVIATHAN',  name: 'APEX LEVIATHAN',       col: '#ff007f', relic: 'void',   hp: 930 },
+  { kind: 'TESLA_CORE', name: 'CHRONO TESLA-CORE',    col: '#c77dff', relic: 'arc',    hp: 1070 },
+  { kind: 'BASTION',    name: 'BASTION FORTRESS',     col: '#ff5400', relic: 'siege',  hp: 1250 }
 ];
 
 const MEDALS = [
@@ -178,6 +186,7 @@ window.RELICS = RELICS;
 window.ARMORY_DEFS = ARMORY_DEFS;
 window.HANGAR_TREES = HANGAR_TREES;
 window.SHIPS = SHIPS;
+window.SHIP_SPAWN_PROFILE = SHIP_SPAWN_PROFILE;
 window.BOSS_DEFS = BOSS_DEFS;
 window.MEDALS = MEDALS;
 window.DEF_KEYS = DEF_KEYS;

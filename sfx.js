@@ -1,4 +1,4 @@
-// NEON DRIFT v6.5.0 — Web Audio Synthesizer, Music Manager & Shatter/Explosion FX (sfx.js)
+// NEON DRIFT v6.6.0 — Web Audio Synthesizer, Music Manager & Shatter/Explosion FX (sfx.js)
 (() => {
   const ND = window.ND = window.ND || {};
   ND.parts = ND.parts || [];
@@ -261,11 +261,13 @@
     }
 
     sync(state, mode, bosses) {
+      const bossSource = Array.isArray(bosses) ? bosses : (Array.isArray(ND.bosses) ? ND.bosses : []);
+      const liveBosses = Array.isArray(bossSource) ? bossSource.filter(b => b && (b.hp > 0 || b.dying > 0)) : [];
       let target = 'PATROL';
       if (state === 'TITLE') {
         target = 'MENU';
-      } else if (bosses && Array.isArray(bosses) && bosses.some(b => b && (b.hp > 0 || b.dying > 0))) {
-        const hasMain = bosses.some(b => b && (b.hp > 0 || b.dying > 0) && MAIN_BOSSES.has(b.kind));
+      } else if (liveBosses.length > 0) {
+        const hasMain = liveBosses.some(b => MAIN_BOSSES.has(b.kind));
         target = hasMain ? 'BOSS_MAIN' : 'BOSS_ALT';
       } else if (mode === 'RESCUE') {
         target = 'RESCUE';
@@ -274,6 +276,8 @@
       }
       if (target !== this.cat) {
         this._playCategory(target);
+      } else if (this.current && this.current.paused && !this.current._failed && this.unlocked && this.mVol > 0.002) {
+        this._safePlay(this.current);
       }
     }
 
@@ -410,6 +414,66 @@
       this.tone(185, 42, 0.12, 'triangle', 0.06, 0);
       this.tone(290, 70, 0.08, 'sine', 0.04, 0.01);
     }
+    enemyHit(isShield = false) {
+      if (!this.canCue('ehit', 45)) return;
+      if (isShield) {
+        this.tone(1350, 1950, 0.05, 'sine', 0.065, 0);
+      } else {
+        this.tone(1750, 780, 0.045, 'triangle', 0.065, 0);
+        this.tone(165, 75, 0.05, 'sine', 0.05, 0);
+      }
+    }
+    uiTap() {
+      try {
+        this.init();
+        if (!this.canCue('uiTap', 30)) return;
+        this.tone(720, 1080, 0.045, 'sine', 0.055, 0);
+      } catch (e) {}
+    }
+    uiOpen() {
+      try {
+        this.init();
+        if (!this.canCue('uiOpen', 55)) return;
+        this.tone(520, 560, 0.065, 'triangle', 0.06, 0);
+        this.tone(780, 840, 0.085, 'triangle', 0.065, 0.045);
+      } catch (e) {}
+    }
+    uiBack() {
+      try {
+        this.init();
+        if (!this.canCue('uiBack', 45)) return;
+        this.tone(680, 420, 0.065, 'sine', 0.06, 0);
+      } catch (e) {}
+    }
+    uiBuy() {
+      try {
+        this.init();
+        if (!this.canCue('uiBuy', 55)) return;
+        [587, 784, 1175].forEach((f, i) => {
+          this.tone(f, f * 1.04, i === 2 ? 0.14 : 0.095, 'triangle', 0.075, i * 0.04);
+        });
+      } catch (e) {}
+    }
+    phaseShift() {
+      if (!this.canCue('phaseShift', 220)) return;
+      this.tone(140, 32, 0.62, 'sawtooth', 0.17, 0);
+      this.tone(95, 26, 0.68, 'triangle', 0.15, 0);
+      [220, 330, 440].forEach((f, i) => {
+        this.tone(f, f * 2.1, 0.55, 'sawtooth', 0.075, 0.14 + i * 0.05);
+      });
+      this.tone(880, 1320, 0.36, 'triangle', 0.085, 0.32);
+    }
+    allyArrival() {
+      if (!this.canCue('allyArrival', 220)) return;
+      this.tone(180, 740, 0.22, 'sine', 0.09, 0);
+      const notes = [523.25, 659.25, 783.99, 1046.5];
+      notes.forEach((f, i) => {
+        const isLast = i === notes.length - 1;
+        const d = 0.08 + i * 0.075;
+        this.tone(f, f * 1.03, isLast ? 0.34 : 0.14, 'sawtooth', 0.085, d);
+        this.tone(f * 1.5, f * 1.53, isLast ? 0.3 : 0.12, 'triangle', 0.06, d + 0.015);
+      });
+    }
   }
 
   const sfx = new Sound();
@@ -434,6 +498,37 @@
         life: 0.18,
         max: 0.18,
         ang: Math.random() * 1.57
+      });
+    }
+  }
+
+  function spawnHitSparks(x, y, col, isShield = false) {
+    if (ND.parts.length >= 280) return;
+    const baseCol = isShield ? '#00f3ff' : (col || '#ffbe0b');
+    ND.parts.push({
+      kind: 'RING',
+      x,
+      y,
+      r: 3,
+      maxR: isShield ? 18 : 12,
+      col: baseCol,
+      life: 0.12,
+      max: 0.12
+    });
+    const baseAng = Math.random() * Math.PI * 2;
+    for (let i = 0; i < 4; i++) {
+      if (ND.parts.length >= 280) break;
+      const a = baseAng + (i * Math.PI * 0.5) + (Math.random() - 0.5) * 0.65;
+      const spd = (isShield ? 115 : 95) + Math.random() * 85;
+      ND.parts.push({
+        x,
+        y,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd,
+        col: i % 2 === 0 ? '#ffffff' : baseCol,
+        sz: isShield ? 2.5 : 3,
+        life: 0.13 + Math.random() * 0.06,
+        max: 0.19
       });
     }
   }
@@ -495,9 +590,11 @@
   }
 
   ND.spawnLaserStar = spawnLaserStar;
+  ND.spawnHitSparks = spawnHitSparks;
   ND.spawnShieldShatter = spawnShieldShatter;
   ND.spawnHullBreakup = spawnHullBreakup;
   window.spawnLaserStar = spawnLaserStar;
+  window.spawnHitSparks = spawnHitSparks;
   window.spawnShieldShatter = spawnShieldShatter;
   window.spawnHullBreakup = spawnHullBreakup;
 })();
